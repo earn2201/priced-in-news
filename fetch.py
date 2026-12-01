@@ -1,5 +1,5 @@
 """Pull Polymarket + Kalshi, rank top stories / movers / new markets, attach matching news headlines, write data.json."""
-import gzip, json, math, re, sys, urllib.parse, urllib.request
+import gzip, json, math, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 
@@ -32,11 +32,17 @@ have does been being out price prices year week through during his her their say
 announced officially continue continues happen""".split())
 
 
-def get(url):
+def get(url, tries=6):
     req = urllib.request.Request(url, headers={"Accept-Encoding": "gzip", "User-Agent": "pm-changes/0.1"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        body = r.read()
-        return gzip.decompress(body) if r.headers.get("Content-Encoding") == "gzip" else body
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            body = r.read()
+            return gzip.decompress(body) if r.headers.get("Content-Encoding") == "gzip" else body
+    except urllib.error.HTTPError as e:
+        if tries <= 1 or (e.code != 429 and e.code < 500):
+            raise
+        time.sleep(int(e.headers.get("Retry-After") or 0) or 2 ** (7 - tries))  # 2, 4, 8, 16, 32s
+        return get(url, tries - 1)
 
 
 def ts(s):

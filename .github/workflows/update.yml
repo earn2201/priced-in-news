@@ -1,0 +1,19 @@
+name: update
+on:
+  schedule: [{cron: "7 * * * *"}]
+  workflow_dispatch:
+  push: {branches: [main]}
+permissions: {contents: read, pages: write, id-token: write}
+concurrency: {group: pages, cancel-in-progress: false}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: {name: github-pages, url: "${{ steps.deploy.outputs.page_url }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 test_fetch.py && python3 fetch.py
+      - uses: actions/upload-pages-artifact@v4
+        with: {path: .}
+      - id: deploy
+        uses: actions/deploy-pages@v4

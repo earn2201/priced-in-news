@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PM Changes</title>
+<link rel="icon" href="assets/icon.svg">
+<style>
+  :root { --bg: #f7f7f5; --card: #fff; --fg: #1c1c1a; --muted: #6b6b66; --line: #e4e4df; --up: #0f7b4f; --down: #c0392b; --accent: #0d9488; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141413; --card: #1e1e1c; --fg: #ececea; --muted: #9a9a94; --line: #2e2e2b; --up: #3fbf86; --down: #ef6b5b; --accent: #2dd4bf; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, sans-serif; }
+  header, main, footer { max-width: 1400px; margin: 0 auto; padding: 16px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p, footer { color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; align-items: start; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 4px; }
+  section > p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  article { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  article h3 { margin: 0 0 4px; font-size: 15px; }
+  a { color: inherit; }
+  h3 a { text-decoration: none; }
+  h3 a:hover { text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .meta b { color: var(--accent); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  td { padding: 2px 0; }
+  td:not(:first-child) { text-align: right; white-space: nowrap; padding-left: 10px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  ul { margin: 8px 0 0; padding: 8px 0 0 18px; border-top: 1px solid var(--line); font-size: 13px; }
+  li { margin-bottom: 3px; }
+  li span { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>PM Changes</h1>
+  <p>What prediction-market money says is happening. Sports are excluded. <span id="updated"></span></p>
+</header>
+<main>
+  <section><h2>Top stories</h2><p>Events with the most trading in the last 24h</p><div id="stories"></div></section>
+  <section><h2>Biggest movers</h2><p>Largest 24h price swings, weighted by volume</p><div id="movers"></div></section>
+  <section><h2>Hot new markets</h2><p>Opened in the last 72h, ranked by volume</p><div id="new"></div></section>
+</main>
+<footer>Market data from Polymarket and Kalshi. Headlines from public news RSS feeds. Updated hourly. Not financial advice.</footer>
+<script>
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
+const money = v => "$" + (v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "k" : Math.round(v));
+const pts = c => c ? `<span class="${c > 0 ? "up" : "down"}">${c > 0 ? "▲" : "▼"} ${Math.abs(c * 100).toFixed(1)}</span>` : "";
+const ago = iso => { const h = (Date.now() - new Date(iso)) / 36e5; return h < 1 ? "just now" : h < 48 ? Math.round(h) + "h ago" : Math.round(h / 24) + "d ago"; };
+
+const card = e => `<article>
+  <h3><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.title)}</a></h3>
+  <div class="meta"><b>${esc(e.platform)}</b> · ${money(e.vol)} 24h vol${e.created ? " · opened " + ago(e.created) : ""}</div>
+  <table>${e.markets.map(m => `<tr><td>${esc(m.label)}</td><td>${Math.round(m.price * 100)}%</td><td>${pts(m.change)}</td></tr>`).join("")}</table>
+  <ul>${e.news.map(n => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span>${esc(n.domain)}</span></li>`).join("")}
+    <li><a href="https://news.google.com/search?q=${encodeURIComponent(e.title.replace(/\?|\.\.\.|___/g, ""))}" target="_blank" rel="noopener">More coverage →</a></li></ul>
+</article>`;
+
+fetch("data.json").then(r => r.json()).then(d => {
+  document.getElementById("updated").textContent = "Updated " + ago(d.updated) + ".";
+  for (const k of ["stories", "movers", "new"]) document.getElementById(k).innerHTML = d[k].map(card).join("") || "<p>Nothing right now.</p>";
+});
+</script>
+</body>
+</html>

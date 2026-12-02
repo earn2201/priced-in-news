@@ -4,64 +4,155 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Priced In News</title>
+<meta name="description" content="The news, ranked by what prediction-market money says is happening. Live odds from Polymarket and Kalshi with linked coverage.">
+<meta property="og:title" content="Priced In News">
+<meta property="og:description" content="The news, ranked by what prediction-market money says is happening.">
+<meta property="og:url" content="https://earn2201.github.io/priced-in-news/">
+<meta property="og:image" content="https://earn2201.github.io/priced-in-news/assets/screenshot.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg">
 <style>
-  :root { --bg: #f7f7f5; --card: #fff; --fg: #1c1c1a; --muted: #6b6b66; --line: #e4e4df; --up: #0f7b4f; --down: #c0392b; --accent: #0d9488; }
+  :root { --bg: #f7f6f2; --card: #fff; --fg: #1c1c1a; --muted: #6b6b66; --line: #e2e1db; --up: #0f7b4f; --down: #c0392b; --accent: #0d9488; --bar: #e9e8e2; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #141413; --card: #1e1e1c; --fg: #ececea; --muted: #9a9a94; --line: #2e2e2b; --up: #3fbf86; --down: #ef6b5b; --accent: #2dd4bf; }
+    :root { --bg: #141413; --card: #1e1e1c; --fg: #ececea; --muted: #9a9a94; --line: #2e2e2b; --up: #3fbf86; --down: #ef6b5b; --accent: #2dd4bf; --bar: #2a2a27; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, sans-serif; }
-  header, main, footer { max-width: 1400px; margin: 0 auto; padding: 16px; }
-  header h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
-  header p, footer { color: var(--muted); font-size: 13px; }
-  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; align-items: start; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 4px; }
-  section > p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
-  article { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
-  article h3 { margin: 0 0 4px; font-size: 15px; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
   a { color: inherit; }
-  h3 a { text-decoration: none; }
-  h3 a:hover { text-decoration: underline; }
-  .meta { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
-  .meta b { color: var(--accent); font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-  td { padding: 2px 0; }
-  td:not(:first-child) { text-align: right; white-space: nowrap; padding-left: 10px; }
-  .up { color: var(--up); } .down { color: var(--down); }
-  ul { margin: 8px 0 0; padding: 8px 0 0 18px; border-top: 1px solid var(--line); font-size: 13px; }
-  li { margin-bottom: 3px; }
-  li span { color: var(--muted); }
+  .serif, h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; }
+  h2 a, h3 a, .t a { text-decoration: none; }
+  h2 a:hover, h3 a:hover, .t a:hover { text-decoration: underline; }
+  .up { color: var(--up); font-weight: 600; } .down { color: var(--down); font-weight: 600; }
+  .muted, .meta { color: var(--muted); }
+  .meta { font-size: 12px; }
+  .kick { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .kick a { text-decoration: none; }
+
+  /* masthead + nav */
+  .mast { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 0 10px; border-bottom: 3px double var(--line); }
+  .mast h1 { margin: 0; font-size: clamp(26px, 5vw, 38px); letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
+  .mast h1 a { text-decoration: none; }
+  .mast h1 img { width: 1em; height: 1em; }
+  .mast p { margin: 0; text-align: right; font-size: 12px; }
+  nav { display: flex; gap: 20px; overflow-x: auto; white-space: nowrap; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; scrollbar-width: none; }
+  nav a { text-decoration: none; color: var(--muted); padding: 10px 0 8px; border-bottom: 2px solid transparent; }
+  nav a.on { color: var(--fg); border-color: var(--accent); }
+  .tick { display: flex; gap: 22px; overflow-x: auto; white-space: nowrap; font-size: 13px; padding: 9px 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .tick a { text-decoration: none; } .tick a:hover { text-decoration: underline; }
+
+  /* front page */
+  .top { display: grid; grid-template-columns: 2fr 1fr; gap: 28px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+  .lead h2 { font-size: clamp(26px, 4vw, 36px); line-height: 1.12; margin: 6px 0 8px; }
+  .dek { color: var(--muted); font-size: 16px; margin: 0 0 12px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; border-radius: 4px; background: var(--bar); overflow: hidden; margin: 4px 0 10px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .side h4, .col h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .item { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .item .t { font-size: 16px; line-height: 1.25; margin-bottom: 2px; }
+  .seconds { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px 28px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+  .seconds h3 { font-size: 21px; line-height: 1.2; margin: 4px 0 8px; }
+  .rails { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px 28px; padding: 20px 0; }
+  .rail h4 { margin: 0; padding-top: 6px; border-top: 2px solid var(--fg); display: flex; justify-content: space-between; font-size: 15px; }
+  .rail h4 a { text-decoration: none; } .rail h4 span a { font-size: 12px; font-weight: 600; color: var(--accent); }
+  .news { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .news li { margin-bottom: 4px; } .news li span { color: var(--muted); }
+
+  /* section pages */
+  .page-h { padding: 18px 0 4px; } .page-h h2 { margin: 0; font-size: 30px; }
+  .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 12px 0 24px; align-items: start; }
+  .col > p { margin: 0 0 12px; font-size: 13px; }
+  article { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  article h3 { margin: 0 0 4px; font-size: 17px; line-height: 1.25; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+  td { padding: 2px 0; } td:not(:first-child) { text-align: right; white-space: nowrap; padding-left: 10px; }
+
+  footer { border-top: 1px solid var(--line); padding: 16px 0 32px; font-size: 12px; }
+  @media (max-width: 860px) { .top, .seconds, .rails, .cols { grid-template-columns: 1fr; } .mast p { display: none; } }
 </style>
 </head>
 <body>
-<header>
-  <h1><img src="assets/icon.svg" alt="" width="28" height="28"> Priced In News</h1>
-  <p>What the money says is happening. Sports are excluded. <span id="updated"></span></p>
-</header>
-<main>
-  <section><h2>Top stories</h2><p>Events with the most trading in the last 24h</p><div id="stories"></div></section>
-  <section><h2>Biggest movers</h2><p>Largest 24h price swings, weighted by volume</p><div id="movers"></div></section>
-  <section><h2>Hot new markets</h2><p>Opened in the last 72h, ranked by volume</p><div id="new"></div></section>
-</main>
-<footer>Market data from Polymarket and Kalshi. Headlines from public news RSS feeds. Updated hourly. Not financial advice.</footer>
+<div class="wrap">
+  <header class="mast">
+    <h1><a href="#/"><img src="assets/icon.svg" alt=""> Priced In News</a></h1>
+    <p class="muted"><span id="date"></span><br>What the money says is happening</p>
+  </header>
+  <nav id="nav"></nav>
+  <main id="main"><p class="muted">Loading…</p></main>
+  <footer class="muted">Odds and volume from <a href="https://polymarket.com">Polymarket</a> and <a href="https://kalshi.com">Kalshi</a>.
+    Headlines from public news RSS feeds. <span id="updated"></span> Updated hourly. Not financial advice.
+    <a href="https://github.com/earn2201/priced-in-news#how-stories-are-ranked">How stories are ranked</a> ·
+    <a href="https://github.com/earn2201/priced-in-news">Source on GitHub</a></footer>
+</div>
 <script>
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const money = v => "$" + (v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "k" : Math.round(v));
-const pts = c => c ? `<span class="${c > 0 ? "up" : "down"}">${c > 0 ? "▲" : "▼"} ${Math.abs(c * 100).toFixed(1)}</span>` : "";
+const pct = p => Math.round(p * 100) + "%";
+const pts = c => c ? `<span class="${c > 0 ? "up" : "down"}">${c > 0 ? "▲" : "▼"}${Math.abs(c * 100).toFixed(1)}</span>` : "";
 const ago = iso => { const h = (Date.now() - new Date(iso)) / 36e5; return h < 1 ? "just now" : h < 48 ? Math.round(h) + "h ago" : Math.round(h / 24) + "d ago"; };
+const ext = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener">${text}</a>`;
+// a single-market event's label is the whole question; call it "Yes"
+const label = (m, e) => m.label === e.title || m.label.endsWith("?") ? "Yes" : m.label;
+const more = e => ext("https://news.google.com/search?q=" + encodeURIComponent(e.title.replace(/\?|\.\.\.|___/g, "")), "More coverage →");
+const newsList = (e, n) => `<ul class="news">${e.news.slice(0, n).map(x => `<li>${ext(x.url, esc(x.title))} <span>${esc(x.domain)}</span></li>`).join("")}<li>${more(e)}</li></ul>`;
+const bars = (e, n) => e.markets.slice(0, n).map(m =>
+  `<div class="row"><span>${esc(label(m, e))}</span><span>${pct(m.price)} ${pts(m.change)}</span></div><div class="bar"><i style="width:${Math.round(m.price * 100)}%"></i></div>`).join("");
+const leader = e => e.markets.reduce((a, b) => b.price > a.price ? b : a);
+const dek = e => { const m = leader(e), c = Math.abs(m.change * 100).toFixed(1);
+  return `${esc(label(m, e))} at ${pct(m.price)}${m.change ? `, ${m.change > 0 ? "up" : "down"} ${c} points in 24 hours` : ""}.`; };
 
+let D, NAMES;
+const kicker = e => `<div class="kick"><a href="#/${e.section}">${esc(NAMES[e.section])}</a> · ${money(e.vol)} traded today</div>`;
+const compact = e => { const m = e.markets[0];
+  return `<div class="item"><div class="t serif">${ext(e.url, esc(e.title))}</div>
+    <div class="meta">${money(e.vol)} · ${esc(label(m, e))} ${pct(m.price)} ${pts(m.change)}</div></div>`; };
 const card = e => `<article>
-  <h3><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.title)}</a></h3>
-  <div class="meta"><b>${esc(e.platform)}</b> · ${money(e.vol)} 24h vol${e.created ? " · opened " + ago(e.created) : ""}</div>
-  <table>${e.markets.map(m => `<tr><td>${esc(m.label)}</td><td>${Math.round(m.price * 100)}%</td><td>${pts(m.change)}</td></tr>`).join("")}</table>
-  <ul>${e.news.map(n => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span>${esc(n.domain)}</span></li>`).join("")}
-    <li><a href="https://news.google.com/search?q=${encodeURIComponent(e.title.replace(/\?|\.\.\.|___/g, ""))}" target="_blank" rel="noopener">More coverage →</a></li></ul>
+  <h3>${ext(e.url, esc(e.title))}</h3>
+  <div class="meta">${esc(e.platform)} · ${money(e.vol)} 24h vol${e.created ? " · opened " + ago(e.created) : ""}</div>
+  <table>${e.markets.map(m => `<tr><td>${esc(label(m, e))}</td><td>${pct(m.price)}</td><td>${pts(m.change)}</td></tr>`).join("")}</table>
+  ${newsList(e, 4)}
 </article>`;
 
+function frontPage(f) {
+  const lead = f.lead[0];
+  return `
+  <div class="tick"><span class="kick">Movers</span>${f.ticker.map(e => { const m = e.markets[0];
+    return `<span>${pts(m.change)} ${ext(e.url, esc((e.markets.length && label(m, e) !== "Yes" ? label(m, e) + " · " : "") + e.title).slice(0, 70))}</span>`; }).join("")}</div>
+  <section class="top">
+    ${lead ? `<div class="lead">${kicker(lead)}<h2>${ext(lead.url, esc(lead.title))}</h2><p class="dek">${dek(lead)}</p>${bars(lead, 3)}${newsList(lead, 3)}</div>` : ""}
+    <aside class="side"><h4>New markets</h4>${f.new.map(e => `<div class="item"><div class="t serif">${ext(e.url, esc(e.title))}</div>
+      <div class="meta"><a href="#/${e.section}">${esc(NAMES[e.section])}</a> · opened ${ago(e.created)} · ${money(e.vol)}</div></div>`).join("")}</aside>
+  </section>
+  <section class="seconds">${f.secondary.map(e => `<div>${kicker(e)}<h3>${ext(e.url, esc(e.title))}</h3>${bars(e, 2)}${newsList(e, 1)}</div>`).join("")}</section>
+  <section class="rails">${Object.entries(f.rails).filter(([, l]) => l.length).map(([sid, l]) =>
+    `<div class="rail"><h4><a href="#/${sid}">${esc(NAMES[sid])}</a><span><a href="#/${sid}">More →</a></span></h4>${l.map(compact).join("")}</div>`).join("")}</section>`;
+}
+
+function sectionPage(sid) {
+  const p = D.pages[sid], col = (title, sub, l) => `<div class="col"><h4>${title}</h4><p class="muted">${sub}</p>${l.map(card).join("") || '<p class="muted">Nothing right now.</p>'}</div>`;
+  return `<div class="page-h"><h2>${esc(NAMES[sid])}</h2></div><div class="cols">
+    ${col("Top stories", "Most traded in the last 24h", p.stories)}
+    ${col("Biggest movers", "Largest 24h swings, weighted by volume", p.movers)}
+    ${col("New markets", "Opened in the last 72h", p.new)}</div>`;
+}
+
+function route() {
+  const sid = location.hash.replace(/^#\/?/, "");
+  const page = D.pages[sid] ? sid : "";
+  document.getElementById("nav").innerHTML = [["", "Front Page"], ...D.sections.map(s => [s.id, s.name])]
+    .map(([id, name]) => `<a href="#/${id}" class="${id === page ? "on" : ""}">${esc(name)}</a>`).join("");
+  document.getElementById("main").innerHTML = page ? sectionPage(page) : frontPage(D.front);
+  document.title = page ? `${NAMES[page]} · Priced In News` : "Priced In News";
+  scrollTo(0, 0);
+}
+
+document.getElementById("date").textContent = new Date().toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", year: "numeric"});
 fetch("data.json").then(r => r.json()).then(d => {
-  document.getElementById("updated").textContent = "Updated " + ago(d.updated) + ".";
-  for (const k of ["stories", "movers", "new"]) document.getElementById(k).innerHTML = d[k].map(card).join("") || "<p>Nothing right now.</p>";
+  D = d; NAMES = Object.fromEntries(d.sections.map(s => [s.id, s.name]));
+  document.getElementById("updated").textContent = "Last update " + ago(d.updated) + ".";
+  addEventListener("hashchange", route);
+  route();
 });
 </script>
 </body>

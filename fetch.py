@@ -1,18 +1,37 @@
-"""Pull Polymarket + Kalshi, rank top stories / movers / new markets, attach matching news headlines, write data.json."""
+"""Pull Polymarket + Kalshi, sort events into news sections, build a front page, attach matching headlines, write data.json."""
 import gzip, json, math, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 
 NOW = datetime.now(timezone.utc)
-TOP = 15
+TOP = 10  # per list, per section
 MIN_MOVER_VOL = 25_000  # 24h $ volume a market needs before its move counts
 MIN_MOVE = 0.03  # ignore moves under 3 points
 NEW_WINDOW = timedelta(hours=72)
 MIN_NEW_VOL = 10_000
 SOON = timedelta(hours=24)  # Kalshi markets closing sooner are daily noise (weather, crypto ranges)
-PM_EXCLUDE_TAGS = {"sports", "esports", "recurring", "up-or-down", "daily"}
-KALSHI_EXCLUDE = {"Sports"}
+PM_EXCLUDE_TAGS = {"recurring", "up-or-down", "daily"}
 KALSHI_EXCLUDE_FREQ = {"fifteen_min", "hourly", "daily", "weekly"}  # Kalshi's version of "recurring"
+SECTIONS = [("politics", "Politics"), ("world", "World"), ("business", "Business"), ("tech", "Tech & Science"),
+            ("crypto", "Crypto"), ("culture", "Culture"), ("sports", "Sports")]  # menu order
+# (section, Polymarket tags, Kalshi categories). First match wins, and Polymarket tags overlap a lot: "trump" lands on
+# almost everything and "world-elections" on US races too, so US politics is caught before World.
+RULES = [
+    ("sports", {"sports", "esports", "nfl", "nba", "mlb", "nhl", "soccer", "football", "basketball", "tennis", "golf"},
+     {"Sports"}),
+    ("culture", {"pop-culture", "culture", "movies", "music"}, {"Entertainment", "Social", "Mentions"}),
+    ("tech", {"tech", "ai", "science", "weather", "climate"}, {"Science and Technology", "Health", "Climate and Weather"}),
+    ("crypto", {"crypto"}, {"Crypto"}),
+    ("business", {"economy", "finance", "business", "macro-indicators", "fed", "federal-reserve"},
+     {"Economics", "Financials", "Companies", "Commodities"}),
+    ("politics", {"united-states", "us-presidential-election", "congress", "senate-elections", "midterms", "scotus"}, set()),
+    ("world", {"geopolitics", "world", "global-elections", "world-elections"}, {"World"}),
+    ("politics", {"politics", "elections", "trump"}, {"Politics", "Elections"}),
+]
+# Kalshi's Elections/Politics categories mix in foreign races; these words send them to World
+FOREIGN = re.compile(r"prime minister|chancellor|parliament|knesset|\b(israel|israeli|france|french|uk|britain|british|"
+                     r"germany|german|spain|spanish|canada|canadian|japan|korea|india|brazil|mexico|ukraine|russia|china|"
+                     r"iran|serbia|hungary|poland|italy|australia|argentina|colombia|chile|peru|taiwan)\b", re.I)
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
 FEEDS = [
     "https://feeds.bbci.co.uk/news/world/rss.xml", "https://feeds.bbci.co.uk/news/business/rss.xml",
@@ -49,19 +68,26 @@ def ts(s):
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
-def event(platform, key, title, url, created, markets):
+def section_of(tags=frozenset(), category=None):
+    # ponytail: unmatched events (~0.5%) are dropped; add tags to SECTIONS if something notable goes missing
+    return next((sid for sid, pm_tags, k_cats in RULES if tags & pm_tags or category in k_cats), None)
+
+
+def event(platform, key, section, title, url, created, markets):
     markets.sort(key=lambda m: m["vol"], reverse=True)
-    return {"platform": platform, "key": key, "title": title, "url": url, "created": created,
+    return {"platform": platform, "key": key, "section": section, "title": title, "url": url, "created": created,
             "vol": round(sum(m["vol"] for m in markets)), "markets": markets, "news": []}
 
 
 def polymarket():
     events = []
-    for offset in range(0, 500, 100):  # top 500 events by 24h volume; anything below is too quiet to show
+    for offset in range(0, 1000, 100):  # top 1000 events by 24h volume, so smaller sections aren't empty
         page = json.loads(get(f"https://gamma-api.polymarket.com/events?active=true&closed=false"
                               f"&order=volume24hr&ascending=false&limit=100&offset={offset}"))
         for e in page:
-            if PM_EXCLUDE_TAGS & {t["slug"] for t in e.get("tags") or []}:
+            tags = {t["slug"] for t in e.get("tags") or []}
+            section = section_of(tags)
+            if PM_EXCLUDE_TAGS & tags or not section or (section == "sports" and "games" in tags):  # season-long only
                 continue
             markets = [{"label": m.get("groupItemTitle") or m["question"],
                         "price": float(json.loads(m["outcomePrices"])[0]),
@@ -70,22 +96,26 @@ def polymarket():
                        for m in e.get("markets", [])
                        if m.get("active") and not m.get("closed") and m.get("outcomePrices")]
             if markets:
-                events.append(event("Polymarket", "pm:" + e["id"], e["title"],
+                events.append(event("Polymarket", "pm:" + e["id"], section, e["title"],
                                     f"https://polymarket.com/event/{e['slug']}", e.get("createdAt"), markets))
     return events
 
 
 def kalshi():
     # Kalshi can't sort by volume, so page every open market (~160 pages, ~2 min)
-    skip = {s["ticker"] for s in json.loads(get(f"{KALSHI}/series"))["series"]
-            if s.get("category") in KALSHI_EXCLUDE or s.get("frequency") in KALSHI_EXCLUDE_FREQ}
+    section = {}
+    for s in json.loads(get(f"{KALSHI}/series"))["series"]:
+        sid = section_of(category=s.get("category"))
+        # sports series marked "annual" are season-long (Super Bowl, Heisman); the rest are single games
+        if sid and s.get("frequency") not in KALSHI_EXCLUDE_FREQ and (sid != "sports" or s.get("frequency") == "annual"):
+            section[s["ticker"]] = sid
     by_event, created, cursor = {}, {}, ""
     while True:
         page = json.loads(get(f"{KALSHI}/markets?status=open&mve_filter=exclude&limit=1000&cursor={urllib.parse.quote(cursor)}"))
         for m in page["markets"]:
             price, prev = float(m.get("last_price_dollars") or 0), float(m.get("previous_price_dollars") or 0)
             vol = float(m.get("volume_24h_fp") or 0) * price  # ponytail: contracts × last price ≈ $ volume
-            if vol < 1000 or m["event_ticker"].split("-")[0] in skip \
+            if vol < 1000 or m["event_ticker"].split("-")[0] not in section \
                     or ts(m["close_time"]) < NOW + SOON:
                 continue
             by_event.setdefault(m["event_ticker"], []).append(
@@ -95,8 +125,14 @@ def kalshi():
         cursor = page.get("cursor")
         if not cursor:
             break
-    return [event("Kalshi", "k:" + t, ms[0]["title"], f"https://kalshi.com/markets/{t.split('-')[0].lower()}",
-                  created[t], ms) for t, ms in by_event.items()]
+    out = []
+    for t, ms in by_event.items():
+        sid = section[t.split("-")[0]]
+        if sid == "politics" and FOREIGN.search(ms[0]["title"]):
+            sid = "world"
+        out.append(event("Kalshi", "k:" + t, sid, ms[0]["title"], f"https://kalshi.com/markets/{t.split('-')[0].lower()}",
+                         created[t], ms))
+    return out
 
 
 def rank(events):
@@ -111,6 +147,33 @@ def rank(events):
     new = sorted((e for e in events if e["created"] and ts(e["created"]) > NOW - NEW_WINDOW and e["vol"] >= MIN_NEW_VOL),
                  key=lambda e: e["vol"], reverse=True)[:TOP]
     return {"stories": stories, "movers": movers, "new": new}
+
+
+def newsworthy(e):
+    # ponytail: hand-tuned; volume, boosted by today's biggest real move and by having press coverage
+    move = max((abs(m["change"]) for m in e["markets"] if m["vol"] >= MIN_MOVER_VOL), default=0)
+    return e["vol"] * (1 + 5 * move) * (1.5 if e["news"] else 1)
+
+
+def front(sections, idx):
+    """Front page from every section but Sports: lead, up to 4 secondaries (one per section), ticker, new, rails."""
+    news_sections = [sid for sid, *_ in SECTIONS if sid != "sports"]
+    candidates = {e["key"] for sid in news_sections for e in sections[sid]["stories"] + sections[sid]["movers"]}
+    ranked = sorted((idx[k] for k in candidates), key=newsworthy, reverse=True)
+    picks, used = [], set()
+    for e in ranked:
+        if e["section"] not in used:
+            picks.append(e)
+            used.add(e["section"])
+        if len(picks) == 5:
+            break
+    taken = {e["key"] for e in picks}
+    return {"lead": picks[:1], "secondary": picks[1:],
+            "ticker": sorted((e for sid in news_sections for e in sections[sid]["movers"]),
+                             key=lambda e: e["score"], reverse=True)[:8],
+            "new": sorted((e for sid in news_sections for e in sections[sid]["new"]),
+                          key=lambda e: e["vol"], reverse=True)[:6],
+            "rails": {sid: [e for e in sections[sid]["stories"] if e["key"] not in taken][:3] for sid in news_sections}}
 
 
 def keywords(title):
@@ -148,24 +211,35 @@ def news(title, pool):
     return [{k: h[k] for k in ("title", "url", "domain")} for _, h in hits[:4]]
 
 
+def slim(e, idx):
+    # movers are copies holding one market, so title/news come from the original event
+    o = idx[e["key"]]
+    return {"key": o["key"], "section": o["section"], "platform": o["platform"], "title": o["title"], "url": o["url"],
+            "created": o["created"], "vol": o["vol"], "news": o["news"],
+            # front-runners among the 5 most-traded outcomes (the most-traded alone are often long shots)
+            "markets": [{k: m[k] for k in ("label", "price", "change", "vol")}
+                        for m in sorted(e["markets"][:5], key=lambda m: m["price"], reverse=True)[:3]]}
+
+
 def main():
     events = polymarket() + kalshi()
-    lists = rank(events)
-    shown = {e["key"]: e for lst in lists.values() for e in lst}
+    idx = {e["key"]: e for e in events}
+    sections = {sid: rank([e for e in events if e["section"] == sid]) for sid, *_ in SECTIONS}
     pool = headlines()
-    for key, e in shown.items():
+    for key in {e["key"] for lists in sections.values() for lst in lists.values() for e in lst}:
+        e = idx[key]
         if key.startswith("k:"):  # Kalshi market listing has no event title; fetch it only for what we show
             e["title"] = json.loads(get(f"{KALSHI}/events/{key[2:]}"))["event"]["title"]
         e["news"] = news(e["title"], pool)
-        print(f"{len(e['news'])} news  {e['title'][:70]}", file=sys.stderr)
-    for lst in lists.values():
-        for e in lst:
-            e.update(title=shown[e["key"]]["title"], news=shown[e["key"]]["news"])
-            for m in e["markets"]:
-                m.pop("title", None)
-            e["markets"] = e["markets"][:3]
+        print(f"{e['section']:8} {len(e['news'])} news  {e['title'][:70]}", file=sys.stderr)
+    page = front(sections, idx)
+    out = {"updated": NOW.isoformat(timespec="seconds"),
+           "sections": [{"id": sid, "name": name} for sid, name, *_ in SECTIONS],
+           "front": {k: ({sid: [slim(e, idx) for e in v] for sid, v in lst.items()} if k == "rails"
+                         else [slim(e, idx) for e in lst]) for k, lst in page.items()},
+           "pages": {sid: {k: [slim(e, idx) for e in lst] for k, lst in lists.items()} for sid, lists in sections.items()}}
     with open("data.json", "w") as f:
-        json.dump({"updated": NOW.isoformat(timespec="seconds"), **lists}, f)
+        json.dump(out, f)
 
 
 if __name__ == "__main__":

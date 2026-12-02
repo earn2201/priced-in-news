@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PM Changes</title>
+<title>Priced In News</title>
 <link rel="icon" href="assets/icon.svg">
 <style>
   :root { --bg: #f7f7f5; --card: #fff; --fg: #1c1c1a; --muted: #6b6b66; --line: #e4e4df; --up: #0f7b4f; --down: #c0392b; --accent: #0d9488; }
@@ -13,7 +13,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, sans-serif; }
   header, main, footer { max-width: 1400px; margin: 0 auto; padding: 16px; }
-  header h1 { margin: 0; font-size: 22px; }
+  header h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
   header p, footer { color: var(--muted); font-size: 13px; }
   main { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; align-items: start; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 4px; }
@@ -36,8 +36,8 @@
 </head>
 <body>
 <header>
-  <h1>PM Changes</h1>
-  <p>What prediction-market money says is happening. Sports are excluded. <span id="updated"></span></p>
+  <h1><img src="assets/icon.svg" alt="" width="28" height="28"> Priced In News</h1>
+  <p>What the money says is happening. Sports are excluded. <span id="updated"></span></p>
 </header>
 <main>
   <section><h2>Top stories</h2><p>Events with the most trading in the last 24h</p><div id="stories"></div></section>

@@ -1,6 +1,8 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# PM Changes
+# Priced In News
+
+**Live:** https://earn2201.github.io/priced-in-news/
 
 A dashboard that uses prediction-market volume to summarize current events. It shows three lists: top stories, biggest movers and hot new markets. Data comes from Polymarket and Kalshi, and each event links to matching headlines from ~20 public news RSS feeds. Sports are excluded.
 

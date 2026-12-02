@@ -33,7 +33,7 @@ announced officially continue continues happen""".split())
 
 
 def get(url, tries=6):
-    req = urllib.request.Request(url, headers={"Accept-Encoding": "gzip", "User-Agent": "pm-changes/0.1"})
+    req = urllib.request.Request(url, headers={"Accept-Encoding": "gzip", "User-Agent": "priced-in-news/0.1"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             body = r.read()

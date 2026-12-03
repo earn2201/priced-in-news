@@ -1,5 +1,5 @@
 from datetime import timedelta
-from fetch import NOW, event, front, keywords, news, rank, section_of
+from fetch import NOW, event, front, keywords, merge, news, rank, section_of
 
 
 def mk(label, price, change, vol):
@@ -39,4 +39,21 @@ page = front({sid: rank([e for e in evs if e["section"] == sid]) for sid in
 picked = page["lead"] + page["secondary"]
 assert page["lead"][0]["key"] == "a" and len({e["section"] for e in picked}) == len(picked)
 assert "a" not in [e["key"] for e in page["rails"]["business"]]  # lead isn't repeated in its rail
+# merging: cross-platform twins and same-question rewordings fold into one story; Dem vs GOP nominee don't
+pm = event("Polymarket", "p1", "world", "Prime Minister of Israel after the next election?", "u", old, [mk("Gadi Eizenkot", .9, 0, 500_000)])
+ks = event("Kalshi", "k1", "world", "Prime Minister of Israel after the 2026 election?", "u", old, [mk("Gadi Eisenkot", .9, 0, 90_000)])
+dem = event("Polymarket", "d1", "politics", "Democratic Presidential Nominee 2028", "u", old, [mk("Gavin Newsom", .3, 0, 400_000)])
+gop = event("Polymarket", "r1", "politics", "Republican Presidential Nominee 2028", "u", old, [mk("JD Vance", .5, 0, 300_000)])
+math1 = event("Polymarket", "m1", "tech", "Which math problems will AI labs announce solving in 2026?", "u", old,
+              [mk(n, .2, 0, 50_000) for n in ("Riemann Hypothesis", "P vs NP", "Navier-Stokes", "Goldbach")])
+math2 = event("Polymarket", "m2", "tech", "Which math problems will be solved by end of 2027?", "u", old,
+              [mk(n, .2, 0, 10_000) for n in ("Riemann Hypothesis", "P vs NP", "Navier-Stokes")])
+jp = event("Polymarket", "j1", "business", "Japan Core CPI YoY in 2026", "u", old, [mk("Above 3%", .4, 0, 5_000)])
+us = event("Kalshi", "c1", "business", "Core CPI YoY in November", "u", old, [mk("Above 3%", .4, 0, 50_000)])
+merge([pm, ks, dem, gop, math1, math2, jp, us])
+assert jp["story"] == "j1"  # different subject
+assert ks["story"] == "p1" and pm["related"] == [ks] and pm["vol"] == 590_000
+assert gop["story"] == "r1" and dem["related"] == []
+assert math2["story"] == "m1"
+assert [e["key"] for e in rank([pm, ks])["stories"]] == ["p1"]
 print("ok")

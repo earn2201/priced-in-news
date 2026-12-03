@@ -48,7 +48,7 @@ FEEDS = [
 ]
 STOP = set("""will the and for who what which when how are next before after end than more less with from into its has
 have does been being out price prices year week through during his her their say said get another announce
-announced officially continue continues happen""".split())
+announced officially continue continues happen this""".split())
 
 
 def get(url, tries=6):
@@ -76,7 +76,7 @@ def section_of(tags=frozenset(), category=None):
 def event(platform, key, section, title, url, created, markets):
     markets.sort(key=lambda m: m["vol"], reverse=True)
     return {"platform": platform, "key": key, "section": section, "title": title, "url": url, "created": created,
-            "vol": round(sum(m["vol"] for m in markets)), "markets": markets, "news": []}
+            "vol": round(sum(m["vol"] for m in markets)), "markets": markets, "news": [], "story": key, "related": []}
 
 
 def polymarket():
@@ -135,17 +135,48 @@ def kalshi():
     return out
 
 
-def rank(events):
-    stories = sorted(events, key=lambda e: e["vol"], reverse=True)[:TOP]
+def labels(e):
+    # outcome names (people, teams, games), skipping dates, numbers and yes/no that every "by...?" market shares
+    return {m["label"].lower() for m in e["markets"][:10] if not re.search(r"\d|\?", m["label"])} - {"yes", "no", "other"}
+
+
+def same_story(a, b):
+    # ponytail: one title's words must all appear in the other's, or the outcomes overlap. Looser overlap mostly finds
+    # siblings ("Japan Core CPI" vs "Core CPI", "Dune: Rotten Tomatoes score" vs "Werwulf: ..."), not the same story.
+    wa, wb = keywords(a["title"]), keywords(b["title"])
+    return len(wa & wb) >= 2 and (wa <= wb or wb <= wa or len(labels(a) & labels(b)) >= 3)
+
+
+def merge(events):
+    """Fold events asking the same question into one story led by the most-traded; the story's volume is the total."""
+    leads = []
+    for e in sorted(events, key=lambda e: e["vol"], reverse=True):
+        lead = next((l for l in leads if same_story(l, e)), None)
+        if lead:
+            lead["related"].append(e)
+            lead["vol"] += e["vol"]
+            e["story"] = lead["key"]
+        else:
+            leads.append(e)
+            e["related"], e["story"] = [], e["key"]
+
+
+def first_per_story(events):
+    seen = set()
+    return [e for e in events if not (e["story"] in seen or seen.add(e["story"]))]
+
+
+def rank(events, n=TOP):
+    stories = sorted((e for e in events if e["story"] == e["key"]), key=lambda e: e["vol"], reverse=True)[:n]
     movers = []
     for e in events:  # best-scoring market per event, so one event can't flood the list
         hot = [m for m in e["markets"] if m["vol"] >= MIN_MOVER_VOL and abs(m["change"]) >= MIN_MOVE]
         if hot:
             m = max(hot, key=lambda m: abs(m["change"]) * math.log10(m["vol"]))
             movers.append({**e, "markets": [m], "score": abs(m["change"]) * math.log10(m["vol"])})
-    movers = sorted(movers, key=lambda e: e["score"], reverse=True)[:TOP]
-    new = sorted((e for e in events if e["created"] and ts(e["created"]) > NOW - NEW_WINDOW and e["vol"] >= MIN_NEW_VOL),
-                 key=lambda e: e["vol"], reverse=True)[:TOP]
+    movers = first_per_story(sorted(movers, key=lambda e: e["score"], reverse=True))[:n]
+    new = first_per_story(sorted((e for e in events if e["created"] and ts(e["created"]) > NOW - NEW_WINDOW
+                                  and e["vol"] >= MIN_NEW_VOL), key=lambda e: e["vol"], reverse=True))[:n]
     return {"stories": stories, "movers": movers, "new": new}
 
 
@@ -167,13 +198,13 @@ def front(sections, idx):
             used.add(e["section"])
         if len(picks) == 5:
             break
-    taken = {e["key"] for e in picks}
+    taken = {e["story"] for e in picks}
     return {"lead": picks[:1], "secondary": picks[1:],
             "ticker": sorted((e for sid in news_sections for e in sections[sid]["movers"]),
                              key=lambda e: e["score"], reverse=True)[:8],
             "new": sorted((e for sid in news_sections for e in sections[sid]["new"]),
                           key=lambda e: e["vol"], reverse=True)[:6],
-            "rails": {sid: [e for e in sections[sid]["stories"] if e["key"] not in taken][:3] for sid in news_sections}}
+            "rails": {sid: [e for e in sections[sid]["stories"] if e["story"] not in taken][:3] for sid in news_sections}}
 
 
 def keywords(title):
@@ -211,27 +242,40 @@ def news(title, pool):
     return [{k: h[k] for k in ("title", "url", "domain")} for _, h in hits[:4]]
 
 
+def top3(e):
+    # front-runners among the 5 most-traded outcomes (the most-traded alone are often long shots)
+    return sorted(e["markets"][:5], key=lambda m: m["price"], reverse=True)[:3]
+
+
 def slim(e, idx):
     # movers are copies holding one market, so title/news come from the original event
     o = idx[e["key"]]
     return {"key": o["key"], "section": o["section"], "platform": o["platform"], "title": o["title"], "url": o["url"],
             "created": o["created"], "vol": o["vol"], "news": o["news"],
-            # front-runners among the 5 most-traded outcomes (the most-traded alone are often long shots)
-            "markets": [{k: m[k] for k in ("label", "price", "change", "vol")}
-                        for m in sorted(e["markets"][:5], key=lambda m: m["price"], reverse=True)[:3]]}
+            "markets": [{k: m[k] for k in ("label", "price", "change", "vol")} for m in top3(e)],
+            "related": [{"platform": r["platform"], "title": r["title"], "url": r["url"], "label": top3(r)[0]["label"],
+                         "price": top3(r)[0]["price"]} for r in o["related"][:3]]}
 
 
 def main():
     events = polymarket() + kalshi()
     idx = {e["key"]: e for e in events}
-    sections = {sid: rank([e for e in events if e["section"] == sid]) for sid, *_ in SECTIONS}
+    # rank twice: a wide first pass picks candidates, then twins merge and the lists are cut to TOP
+    wide = {sid: rank([e for e in events if e["section"] == sid], 2 * TOP) for sid, *_ in SECTIONS}
     pool = headlines()
-    for key in {e["key"] for lists in sections.values() for lst in lists.values() for e in lst}:
-        e = idx[key]
-        if key.startswith("k:"):  # Kalshi market listing has no event title; fetch it only for what we show
-            e["title"] = json.loads(get(f"{KALSHI}/events/{key[2:]}"))["event"]["title"]
-        e["news"] = news(e["title"], pool)
-        print(f"{e['section']:8} {len(e['news'])} news  {e['title'][:70]}", file=sys.stderr)
+    sections = {}
+    for sid, lists in wide.items():
+        shown = [idx[k] for k in {e["key"] for lst in lists.values() for e in lst}]
+        for e in shown:
+            if e["key"].startswith("k:"):  # Kalshi market listing has no event title; fetch it only for candidates
+                e["title"] = json.loads(get(f"{KALSHI}/events/{e['key'][2:]}"))["event"]["title"]
+        merge(shown)
+        sections[sid] = rank(shown)
+        for e in shown:
+            e["news"] = news(e["title"], pool)
+            if e["related"]:
+                print(f"{sid:8} merged  {e['title'][:50]}  <=  " + " | ".join(r["title"][:40] for r in e["related"]),
+                      file=sys.stderr)
     page = front(sections, idx)
     out = {"updated": NOW.isoformat(timespec="seconds"),
            "sections": [{"id": sid, "name": name} for sid, name, *_ in SECTIONS],

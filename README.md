@@ -32,6 +32,7 @@ It updates every hour, costs nothing to run, and has no ads, accounts or trackin
 | **Top stories** | Events with the most money traded in the last 24 hours. |
 | **Biggest movers** | The largest 24-hour swings in odds, weighted by volume, so a big move in a busy market beats a wild swing in a thin one. Moves under 3 points, or on markets with under $25k traded, are ignored. |
 | **New markets** | Opened in the last 72 hours and already drawing at least $10k. |
+| **Same story, several markets** | Markets asking the same question, often one on each platform, are merged into one story. Its volume is the total, and the others are listed under it. |
 | **The lead** | Volume, boosted by how far the odds moved today and by whether the press is covering it. |
 
 To keep the page about news, not noise, it leaves out repeating markets ("Bitcoin up or down today?", daily weather) and single sports games. Sports shows season-long markets only: champions, awards, playoff races.

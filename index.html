@@ -34,7 +34,7 @@
   .mast h1 { margin: 0; font-size: clamp(26px, 5vw, 38px); letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
   .mast h1 a { text-decoration: none; }
   .mast h1 img { width: 1em; height: 1em; }
-  .mast p { margin: 0; text-align: right; font-size: 12px; }
+  .mast p { margin: 0; text-align: right; font-size: 12px; display: flex; flex-direction: column; align-items: flex-end; }
   nav { display: flex; gap: 20px; overflow-x: auto; white-space: nowrap; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; scrollbar-width: none; }
   nav a { text-decoration: none; color: var(--muted); padding: 10px 0 8px; border-bottom: 2px solid transparent; }
   nav a.on { color: var(--fg); border-color: var(--accent); }
@@ -61,6 +61,7 @@
   .also { font-size: 12px; color: var(--muted); margin-top: 6px; } .also div { margin-top: 2px; }
 
   /* section pages */
+  .about { max-width: 680px; font-size: 16px; line-height: 1.6; } .about h3 { margin: 24px 0 4px; font-size: 19px; }
   .page-h { padding: 18px 0 4px; } .page-h h2 { margin: 0; font-size: 30px; }
   .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 12px 0 24px; align-items: start; }
   .col > p { margin: 0 0 12px; font-size: 13px; }
@@ -70,20 +71,20 @@
   td { padding: 2px 0; } td:not(:first-child) { text-align: right; white-space: nowrap; padding-left: 10px; }
 
   footer { border-top: 1px solid var(--line); padding: 16px 0 32px; font-size: 12px; }
-  @media (max-width: 860px) { .top, .seconds, .rails, .cols { grid-template-columns: 1fr; } .mast p { display: none; } }
+  @media (max-width: 860px) { .top, .seconds, .rails, .cols { grid-template-columns: 1fr; } #date { display: none; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="mast">
     <h1><a href="#/"><img src="assets/icon.svg" alt=""> Priced In News</a></h1>
-    <p class="muted"><span id="date"></span><br>What the money says is happening</p>
+    <p class="muted"><span id="date"></span><a href="#/about">About</a></p>
   </header>
   <nav id="nav"></nav>
   <main id="main"><p class="muted">Loading…</p></main>
   <footer class="muted">Odds and volume from <a href="https://polymarket.com">Polymarket</a> and <a href="https://kalshi.com">Kalshi</a>.
     Headlines from public news RSS feeds. <span id="updated"></span> Updated hourly. Not financial advice.
-    <a href="https://github.com/earn2201/priced-in-news#how-stories-are-ranked">How stories are ranked</a> ·
+    <a href="#/about">About</a> ·
     <a href="https://github.com/earn2201/priced-in-news">Source on GitHub</a></footer>
 </div>
 <script>
@@ -141,13 +142,39 @@ function sectionPage(sid) {
     ${col("New markets", "Opened in the last 72h", p.new)}</div>`;
 }
 
+const aboutPage = () => `<div class="page-h"><h2>About</h2></div><div class="about">
+  <p>Priced In News ranks the day's news by what prediction-market money says is happening. People bet real money on
+  what happens next on ${ext("https://polymarket.com", "Polymarket")} and ${ext("https://kalshi.com", "Kalshi")}, so
+  where that money moves shows which stories matter right now and which way they're heading.</p>
+  <h3>How stories are ranked</h3>
+  <p><b>Top stories</b> have the most money traded in the last 24 hours. <b>Biggest movers</b> have the largest 24-hour
+  swings in odds, weighted by volume, so a big move in a busy market beats a wild swing in a thin one. Moves under 3
+  points, or on markets with under $25k traded, are ignored. <b>New markets</b> opened in the last 72 hours and have
+  already drawn at least $10k. <b>The lead</b> is ranked by volume, boosted by how far the odds moved today and by
+  whether the press is covering it.</p>
+  <p>When several markets ask the same question, often one on each platform, they're merged into one story. Its
+  volume is the total, and the other markets are listed under it.</p>
+  <p>Repeating markets ("Bitcoin up or down today?", daily weather) and single sports games are left out. Sports shows
+  season-long markets only: champions, awards and playoff races.</p>
+  <h3>Where it comes from</h3>
+  <p>Odds and volume come from the public Polymarket and Kalshi APIs. Headlines come from public RSS feeds of major
+  outlets (BBC, NYT, NPR, the Guardian, Al Jazeera, Axios and more) and are matched to stories by the words they
+  share. Every story also has a "More coverage" search link. The page rebuilds every hour.</p>
+  <h3>Keep in mind</h3>
+  <p>Odds are crowd bets, not facts or expert forecasts, and thin markets can be noisy. Kalshi reports volume in
+  contracts, so its dollar figures are estimates. Nothing here is financial advice.</p>
+  <h3>Who made this</h3>
+  <p>Priced In News is an independent project with no ads, accounts or tracking. It isn't affiliated with Polymarket,
+  Kalshi or any news outlet. The code is open on ${ext("https://github.com/earn2201/priced-in-news", "GitHub")}, and
+  suggestions are welcome as ${ext("https://github.com/earn2201/priced-in-news/issues", "issues")}.</p></div>`;
+
 function route() {
   const sid = location.hash.replace(/^#\/?/, "");
-  const page = D.pages[sid] ? sid : "";
+  const page = D.pages[sid] ? sid : "", about = sid === "about";
   document.getElementById("nav").innerHTML = [["", "Front Page"], ...D.sections.map(s => [s.id, s.name])]
-    .map(([id, name]) => `<a href="#/${id}" class="${id === page ? "on" : ""}">${esc(name)}</a>`).join("");
-  document.getElementById("main").innerHTML = page ? sectionPage(page) : frontPage(D.front);
-  document.title = page ? `${NAMES[page]} · Priced In News` : "Priced In News";
+    .map(([id, name]) => `<a href="#/${id}" class="${id === page && !about ? "on" : ""}">${esc(name)}</a>`).join("");
+  document.getElementById("main").innerHTML = about ? aboutPage() : page ? sectionPage(page) : frontPage(D.front);
+  document.title = about ? "About · Priced In News" : page ? `${NAMES[page]} · Priced In News` : "Priced In News";
   scrollTo(0, 0);
 }
 

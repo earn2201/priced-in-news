@@ -22,6 +22,11 @@ Priced In News turns that signal into a newspaper:
 - **Front page:** the most newsworthy story of the day as the lead, four more top stories (one per section), a ticker of the biggest price swings, and the newest markets people are piling into.
 - **Sections:** Politics, World, Business, Tech & Science, Crypto, Culture and Sports. Each section page lists its top stories, biggest movers and new markets.
 - **Coverage:** each story links to matching headlines from major outlets (BBC, NYT, NPR, the Guardian, Al Jazeera, Axios and more), plus a one-click search for more coverage.
+- **Story pages:** every outcome, a week of price history, matching headlines, the same question on the other platform (and how far apart the odds are), and the biggest positions.
+- **Bets & Traders:** the day's biggest bets, Polymarket's top traders and the most-discussed markets.
+- **Resolved:** last week's settled markets next to what the odds said seven days earlier.
+- **Coming Up:** the most-traded markets closing in the next two weeks, like Fed decisions and inflation reports.
+- **Resources:** a beginner's guide, the main platforms, data tools and reading. There's also an [RSS feed](https://earn2201.github.io/priced-in-news/feed.xml).
 
 It updates every hour, costs nothing to run, and has no ads, accounts or tracking.
 
@@ -43,10 +48,10 @@ To keep the page about news, not noise, it leaves out repeating markets ("Bitcoi
 GitHub Actions, every hour
   └─ fetch.py ─┬─ Polymarket API ─┐
                ├─ Kalshi API ─────┼─ sort into sections → rank → match headlines → data.json
-               └─ ~20 news feeds ─┘
+               └─ ~20 news feeds ─┘   (+ Polymarket trades, holders, comments, leaderboard)
   └─ deploy to GitHub Pages
 
-index.html: one static page that reads data.json
+index.html: one static page that reads data.json; fetch.py also writes feed.xml
 ```
 
 - No server, database or API keys: the market APIs and news feeds are all public.
@@ -70,6 +75,7 @@ To host your own copy for free, fork the repo, then go to **Settings → Pages �
 - Odds are crowd bets, not facts or forecasts from experts. Thin markets can be noisy.
 - Headline matching is keyword-based, so some stories have no matched headlines. Every story still has a "More coverage" search link.
 - Kalshi reports volume in contracts, not dollars, so its dollar figures are estimates (contracts × price).
+- Charts, positions, bets, traders and resolved markets are Polymarket-only. Kalshi doesn't publish who trades.
 
 ## Credits
 

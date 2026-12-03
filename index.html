@@ -11,6 +11,7 @@
 <meta property="og:image" content="https://earn2201.github.io/priced-in-news/assets/screenshot.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg">
+<link rel="alternate" type="application/rss+xml" title="Priced In News" href="feed.xml">
 <style>
   :root { --bg: #f7f6f2; --card: #fff; --fg: #1c1c1a; --muted: #6b6b66; --line: #e2e1db; --up: #0f7b4f; --down: #c0392b; --accent: #0d9488; --bar: #e9e8e2; }
   @media (prefers-color-scheme: dark) {
@@ -31,10 +32,16 @@
 
   /* masthead + nav */
   .mast { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 0 10px; border-bottom: 3px double var(--line); }
-  .mast h1 { margin: 0; font-size: clamp(26px, 5vw, 38px); letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
+  .mast h1 { white-space: nowrap; margin: 0; font-size: clamp(26px, 5vw, 38px); letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
   .mast h1 a { text-decoration: none; }
   .mast h1 img { width: 1em; height: 1em; }
-  .mast p { margin: 0; text-align: right; font-size: 12px; display: flex; flex-direction: column; align-items: flex-end; }
+  .mast p { margin: 0; text-align: right; font-size: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .what { color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 3px 12px; text-decoration: none; font-weight: 600; font-size: 13px; white-space: nowrap; }
+  .what:hover { background: var(--accent); color: var(--bg); }
+  .sep { border-left: 1px solid var(--line); margin: 10px 0; }
+  .intro { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 12px 14px; margin-top: 14px; font-size: 15px; }
+  .intro p { margin: 0; flex: 1; } .intro a { color: var(--accent); font-weight: 600; }
+  .intro button { background: none; border: 0; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; padding: 0 4px; }
   nav { display: flex; gap: 20px; overflow-x: auto; white-space: nowrap; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; scrollbar-width: none; }
   nav a { text-decoration: none; color: var(--muted); padding: 10px 0 8px; border-bottom: 2px solid transparent; }
   nav a.on { color: var(--fg); border-color: var(--accent); }
@@ -48,7 +55,7 @@
   .row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
   .bar { height: 8px; border-radius: 4px; background: var(--bar); overflow: hidden; margin: 4px 0 10px; }
   .bar i { display: block; height: 100%; background: var(--accent); }
-  .side h4, .col h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .side h4, .col h4, .story h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   .item { padding: 10px 0; border-bottom: 1px solid var(--line); }
   .item .t { font-size: 16px; line-height: 1.25; margin-bottom: 2px; }
   .seconds { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px 28px; padding: 20px 0; border-bottom: 1px solid var(--line); }
@@ -58,7 +65,15 @@
   .rail h4 a { text-decoration: none; } .rail h4 span a { font-size: 12px; font-weight: 600; color: var(--accent); }
   .news { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); font-size: 13px; }
   .news li { margin-bottom: 4px; } .news li span { color: var(--muted); }
-  .also { font-size: 12px; color: var(--muted); margin-top: 6px; } .also div { margin-top: 2px; }
+  .also { font-size: 12px; color: var(--muted); margin-top: 6px; } .also div { margin-top: 2px; } .gap { color: var(--fg); }
+
+  /* story + extra pages */
+  .story { display: grid; grid-template-columns: 2fr 1fr; gap: 28px; padding: 20px 0; }
+  .story h2 { font-size: clamp(26px, 4vw, 34px); line-height: 1.15; margin: 6px 0 8px; }
+  .story h4 { margin: 22px 0 8px; } .story .side p { margin: 0 0 8px; }
+  .spark { width: 100%; height: 120px; display: block; }
+  .list { max-width: 760px; padding-bottom: 12px; } .score { font-size: 17px; max-width: 760px; }
+  .col table { margin-bottom: 14px; }
 
   /* section pages */
   .about { max-width: 680px; font-size: 16px; line-height: 1.6; } .about h3 { margin: 24px 0 4px; font-size: 19px; }
@@ -71,20 +86,20 @@
   td { padding: 2px 0; } td:not(:first-child) { text-align: right; white-space: nowrap; padding-left: 10px; }
 
   footer { border-top: 1px solid var(--line); padding: 16px 0 32px; font-size: 12px; }
-  @media (max-width: 860px) { .top, .seconds, .rails, .cols { grid-template-columns: 1fr; } #date { display: none; } }
+  @media (max-width: 860px) { .top, .seconds, .rails, .cols, .story { grid-template-columns: 1fr; } #date { display: none; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="mast">
     <h1><a href="#/"><img src="assets/icon.svg" alt=""> Priced In News</a></h1>
-    <p class="muted"><span id="date"></span><a href="#/about">About</a></p>
+    <p class="muted"><span id="date"></span><a class="what" href="#/about">What is this?</a></p>
   </header>
   <nav id="nav"></nav>
   <main id="main"><p class="muted">Loading…</p></main>
   <footer class="muted">Odds and volume from <a href="https://polymarket.com">Polymarket</a> and <a href="https://kalshi.com">Kalshi</a>.
     Headlines from public news RSS feeds. <span id="updated"></span> Updated hourly. Not financial advice.
-    <a href="#/about">About</a> ·
+    <a href="#/about">About</a> · <a href="feed.xml">RSS</a> ·
     <a href="https://github.com/earn2201/priced-in-news">Source on GitHub</a></footer>
 </div>
 <script>
@@ -100,9 +115,17 @@ const more = e => ext("https://news.google.com/search?q=" + encodeURIComponent(e
 const newsList = (e, n) => `<ul class="news">${e.news.slice(0, n).map(x => `<li>${ext(x.url, esc(x.title))} <span>${esc(x.domain)}</span></li>`).join("")}<li>${more(e)}</li></ul>`;
 const bars = (e, n) => e.markets.slice(0, n).map(m =>
   `<div class="row"><span>${esc(label(m, e))}</span><span>${pct(m.price)} ${pts(m.change)}</span></div><div class="bar"><i style="width:${Math.round(m.price * 100)}%"></i></div>`).join("");
-// the same question elsewhere (often the other platform), folded into this story
-const also = (e, n) => e.related.length ? `<div class="also">${e.related.slice(0, n).map(r =>
-  `<div>Also: ${ext(r.url, esc(r.title))} · ${esc(r.platform)} · ${esc(label(r, r))} ${pct(r.price)}</div>`).join("")}</div>` : "";
+// the same question elsewhere (often the other platform), folded into this story; flags how far apart the platforms' odds are
+const also = (e, n) => e.related.length ? `<div class="also">${e.related.slice(0, n).map(r => {
+  const twin = e.markets.find(m => label(m, e).toLowerCase() === label(r, r).toLowerCase()), gap = twin && r.platform !== e.platform && Math.round(Math.abs(twin.price - r.price) * 100);
+  return `<div>Also: ${ext(r.url, esc(r.title))} · ${esc(r.platform)} · ${esc(label(r, r))} ${pct(r.price)}${gap ? ` <b class="gap">${gap} pts apart</b>` : ""}</div>`; }).join("")}</div>` : "";
+// headlines open the story page when the build saved one, else the market itself
+const hl = (e, text = esc(e.title)) => D.details[e.key] ? `<a href="#/story/${encodeURIComponent(e.key)}">${text}</a>` : ext(e.url, text);
+const trader = t => ext("https://polymarket.com/profile/" + t.wallet, esc(t.who));
+const spark = p => { const lo = Math.min(...p), r = Math.max(...p) - lo || 1;
+  return `<svg class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="Odds over the past week, from ${pct(p[0])} to ${pct(p.at(-1))}">
+    <polyline fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" points="${p.map((v, i) => `${i / (p.length - 1) * 300},${56 - (v - lo) / r * 52}`).join(" ")}"/></svg>`; };
+const none = '<p class="muted">Nothing right now.</p>';
 const leader = e => e.markets.reduce((a, b) => b.price > a.price ? b : a);
 const dek = e => { const m = leader(e), c = Math.abs(m.change * 100).toFixed(1);
   return `${esc(label(m, e))} at ${pct(m.price)}${m.change ? `, ${m.change > 0 ? "up" : "down"} ${c} points in 24 hours` : ""}.`; };
@@ -110,10 +133,10 @@ const dek = e => { const m = leader(e), c = Math.abs(m.change * 100).toFixed(1);
 let D, NAMES;
 const kicker = e => `<div class="kick"><a href="#/${e.section}">${esc(NAMES[e.section])}</a> · ${money(e.vol)} traded today</div>`;
 const compact = e => { const m = e.markets[0];
-  return `<div class="item"><div class="t serif">${ext(e.url, esc(e.title))}</div>
+  return `<div class="item"><div class="t serif">${hl(e)}</div>
     <div class="meta">${money(e.vol)} · ${esc(label(m, e))} ${pct(m.price)} ${pts(m.change)}</div></div>`; };
 const card = e => `<article>
-  <h3>${ext(e.url, esc(e.title))}</h3>
+  <h3>${hl(e)}</h3>
   <div class="meta">${esc([...new Set([e.platform, ...e.related.map(r => r.platform)])].join(" + "))} · ${money(e.vol)} 24h vol${e.created ? " · opened " + ago(e.created) : ""}</div>
   <table>${e.markets.map(m => `<tr><td>${esc(label(m, e))}</td><td>${pct(m.price)}</td><td>${pts(m.change)}</td></tr>`).join("")}</table>
   ${also(e, 3)}${newsList(e, 4)}
@@ -121,21 +144,25 @@ const card = e => `<article>
 
 function frontPage(f) {
   const lead = f.lead[0];
-  return `
+  let seen = false;
+  try { seen = localStorage.getItem("seenIntro"); } catch {}
+  return `${seen ? "" : `<div class="intro"><p><b>New here?</b> Priced In News ranks today's news by where prediction-market money
+    is moving: what people are betting on, and how the odds changed. <a href="#/about">How it works →</a></p>
+    <button aria-label="Dismiss" onclick="try { localStorage.setItem('seenIntro', 1) } catch {} this.parentNode.remove()">×</button></div>`}
   <div class="tick"><span class="kick">Movers</span>${f.ticker.map(e => { const m = e.markets[0];
-    return `<span>${pts(m.change)} ${ext(e.url, esc((e.markets.length && label(m, e) !== "Yes" ? label(m, e) + " · " : "") + e.title).slice(0, 70))}</span>`; }).join("")}</div>
+    return `<span>${pts(m.change)} ${hl(e, esc((e.markets.length && label(m, e) !== "Yes" ? label(m, e) + " · " : "") + e.title).slice(0, 70))}</span>`; }).join("")}</div>
   <section class="top">
-    ${lead ? `<div class="lead">${kicker(lead)}<h2>${ext(lead.url, esc(lead.title))}</h2><p class="dek">${dek(lead)}</p>${bars(lead, 3)}${also(lead, 3)}${newsList(lead, 3)}</div>` : ""}
-    <aside class="side"><h4>New markets</h4>${f.new.map(e => `<div class="item"><div class="t serif">${ext(e.url, esc(e.title))}</div>
+    ${lead ? `<div class="lead">${kicker(lead)}<h2>${hl(lead)}</h2><p class="dek">${dek(lead)}</p>${bars(lead, 3)}${also(lead, 3)}${newsList(lead, 3)}</div>` : ""}
+    <aside class="side"><h4>New markets</h4>${f.new.map(e => `<div class="item"><div class="t serif">${hl(e)}</div>
       <div class="meta"><a href="#/${e.section}">${esc(NAMES[e.section])}</a> · opened ${ago(e.created)} · ${money(e.vol)}</div></div>`).join("")}</aside>
   </section>
-  <section class="seconds">${f.secondary.map(e => `<div>${kicker(e)}<h3>${ext(e.url, esc(e.title))}</h3>${bars(e, 2)}${also(e, 1)}${newsList(e, 1)}</div>`).join("")}</section>
+  <section class="seconds">${f.secondary.map(e => `<div>${kicker(e)}<h3>${hl(e)}</h3>${bars(e, 2)}${also(e, 1)}${newsList(e, 1)}</div>`).join("")}</section>
   <section class="rails">${Object.entries(f.rails).filter(([, l]) => l.length).map(([sid, l]) =>
     `<div class="rail"><h4><a href="#/${sid}">${esc(NAMES[sid])}</a><span><a href="#/${sid}">More →</a></span></h4>${l.map(compact).join("")}</div>`).join("")}</section>`;
 }
 
 function sectionPage(sid) {
-  const p = D.pages[sid], col = (title, sub, l) => `<div class="col"><h4>${title}</h4><p class="muted">${sub}</p>${l.map(card).join("") || '<p class="muted">Nothing right now.</p>'}</div>`;
+  const p = D.pages[sid], col = (title, sub, l) => `<div class="col"><h4>${title}</h4><p class="muted">${sub}</p>${l.map(card).join("") || none}</div>`;
   return `<div class="page-h"><h2>${esc(NAMES[sid])}</h2></div><div class="cols">
     ${col("Top stories", "Most traded in the last 24h", p.stories)}
     ${col("Biggest movers", "Largest 24h swings, weighted by volume", p.movers)}
@@ -160,6 +187,13 @@ const aboutPage = () => `<div class="page-h"><h2>About</h2></div><div class="abo
   <p>Odds and volume come from the public Polymarket and Kalshi APIs. Headlines come from public RSS feeds of major
   outlets (BBC, NYT, NPR, the Guardian, Al Jazeera, Axios and more) and are matched to stories by the words they
   share. Every story also has a "More coverage" search link. The page rebuilds every hour.</p>
+  <p>Story charts, biggest positions, <a href="#/crowd">Bets &amp; Traders</a> and <a href="#/resolved">Resolved</a> use
+  Polymarket's public data only, because Kalshi doesn't publish who trades or past prices in the same way.</p>
+  <h3>Other pages</h3>
+  <p><a href="#/crowd">Bets &amp; Traders</a> shows the day's biggest bets, the top traders and the most-discussed
+  markets. <a href="#/resolved">Resolved</a> checks how last week's settled markets compared with their odds a week
+  earlier. <a href="#/upcoming">Coming Up</a> lists markets closing in the next two weeks, and
+  <a href="#/resources">Resources</a> collects guides and tools. Follow along with the <a href="feed.xml">RSS feed</a>.</p>
   <h3>Keep in mind</h3>
   <p>Odds are crowd bets, not facts or expert forecasts, and thin markets can be noisy. Kalshi reports volume in
   contracts, so its dollar figures are estimates. Nothing here is financial advice.</p>
@@ -168,13 +202,98 @@ const aboutPage = () => `<div class="page-h"><h2>About</h2></div><div class="abo
   Kalshi or any news outlet. The code is open on ${ext("https://github.com/earn2201/priced-in-news", "GitHub")}, and
   suggestions are welcome as ${ext("https://github.com/earn2201/priced-in-news/issues", "issues")}.</p></div>`;
 
+function storyPage(key) {
+  const e = D.details[key];
+  if (!e) return `<div class="page-h"><h2>Story not found</h2></div><p class="muted">It may have dropped off since the last update. <a href="#/">Back to the front page</a></p>`;
+  const c = e.chart, on = c.length ? esc(label({label: e.chart_label}, e)) : "";
+  return `<div class="story"><div>${kicker(e)}<h2>${esc(e.title)}</h2><p class="dek">${dek(e)}</p>
+    ${c.length > 1 ? `<h4>${on}: the past week</h4>${spark(c)}<div class="row meta"><span>A week ago ${pct(c[0])}</span><span>Latest ${pct(c.at(-1))}</span></div>` : ""}
+    <h4>Outcomes</h4>${bars(e, 8)}
+    ${e.related.length ? `<h4>Same question elsewhere</h4>${also(e, 9)}` : ""}
+    <h4>Coverage</h4>${newsList(e, 6)}</div>
+    <aside class="side"><h4>The market</h4><p>${ext(e.url, `See it on ${esc(e.platform)} →`)}</p>
+      <p class="meta">${money(e.vol)} traded in 24h${e.created ? ` · opened ${ago(e.created)}` : ""}${e.end ? ` · closes ${new Date(e.end).toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"})}` : ""}</p>
+      ${e.comments ? `<p class="meta">${e.comments.toLocaleString()} comments · ${ext(e.url, "join the discussion ↗")}</p>` : ""}
+      ${e.holders.length ? `<h4>Biggest positions</h4><p class="meta">On ${on}, by current value</p>
+        <table>${e.holders.map(h => `<tr><td>${trader(h)}</td><td>${h.side}</td><td>${money(h.value)}</td></tr>`).join("")}</table>` : ""}</aside></div>`;
+}
+
+function crowdPage() {
+  const board = (name, l) => `<h4>${name}</h4><table>${l.map((r, i) => `<tr><td>${i + 1}. ${trader(r)}</td><td class="up">+${money(r.pnl)}</td></tr>`).join("")}</table>`;
+  return `<div class="page-h"><h2>Bets &amp; Traders</h2><p class="muted">Where the big money is going, from Polymarket's public data. Kalshi doesn't publish who trades.</p></div>
+  <div class="cols">
+    <div class="col"><h4>Biggest bets</h4><p class="muted">Largest trades in the last 24h. Near-certain trades (over 95¢) are left out.</p>
+      ${D.bets.map(b => { const e = D.details[b.key];
+        return `<div class="item"><div class="t serif">${hl(e)}</div><div class="meta">${trader(b)} ${b.side === "BUY" ? "bought" : "sold"} <b>${money(b.cash)}</b> of ${esc(b.outcome)} at ${Math.round(b.price * 100)}¢ · ${ago(b.time)}${b.market !== e.title ? `<br>${esc(b.market)}` : ""}</div></div>`; }).join("") || none}</div>
+    <div class="col"><h4>Top traders</h4><p class="muted">Profit on Polymarket. Names are usernames or pseudonyms.</p>
+      ${board("Today", D.traders.day)}${board("This week", D.traders.week)}${board("This month", D.traders.month)}</div>
+    <div class="col"><h4>Most discussed</h4><p class="muted">Most comments in the last 24h</p>
+      ${D.discussed.map(e => `<div class="item"><div class="t serif">${hl(e)}</div><div class="meta">${e.today >= 100 ? "100+" : e.today} comment${e.today === 1 ? "" : "s"} today · ${e.comments.toLocaleString()} all time · ${ext(e.url, "join in ↗")}</div></div>`).join("") || none}</div>
+  </div>`;
+}
+
+function resolvedPage() {
+  const r = D.resolved, hit = r.filter(x => x.called).length;
+  return `<div class="page-h"><h2>Resolved</h2><p class="muted">The biggest markets that settled this week, and what the odds said 7 days before.</p></div>
+  ${r.length ? `<p class="score">The odds a week out pointed the right way <b>${hit} of ${r.length}</b> times. In a race, that means the winner was the favorite. For a yes-or-no question, it means the odds were on the right side of 50%.</p>` : none}
+  <div class="list">${r.map(x => { const l = label({label: x.label}, x);
+    return `<div class="item"><div class="t serif">${ext(x.url, esc(x.title))}</div>
+      <div class="meta"><a href="#/${x.section}">${esc(NAMES[x.section])}</a> · settled ${ago(x.closed)} · ${money(x.vol)} traded in total</div>
+      <div class="row"><span>${l === "Yes" ? (x.yes ? "Happened" : "Didn't happen") : `${esc(l)}: ${x.yes ? "Yes" : "No"}`}</span>
+      <span>A week before: ${pct(x.before)}${x.race ? (x.called ? ", the favorite" : ", not the favorite") : ""} · <span class="${x.called ? "up" : "down"}">${x.called ? "Called it" : "Missed"}</span></span></div></div>`; }).join("")}</div>
+  <p class="muted">Polymarket only for now. A market at 70% should still miss about 3 times in 10, so one week is a small sample.</p>`;
+}
+
+function upcomingPage() {
+  const days = {};
+  for (const e of D.upcoming) (days[new Date(e.end).toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric"})] ??= []).push(e);
+  return `<div class="page-h"><h2>Coming Up</h2><p class="muted">The most-traded markets set to close in the next two weeks, when results like a Fed decision or an inflation report usually land.</p></div>
+  <div class="list">${Object.entries(days).map(([day, l]) => `<h4 class="kick" style="margin:18px 0 0">${day}</h4>${l.map(e => { const m = e.markets[0];
+    return `<div class="item"><div class="t serif">${hl(e)}</div><div class="meta"><a href="#/${e.section}">${esc(NAMES[e.section])}</a> · ${esc(e.platform)} · ${money(e.vol)} traded today · ${esc(label(m, e))} ${pct(m.price)}</div></div>`; }).join("")}`).join("") || none}</div>`;
+}
+
+const resourcesPage = () => `<div class="page-h"><h2>Resources</h2></div><div class="about">
+  <h3>New to prediction markets?</h3>
+  <p>A prediction market lets people trade contracts that pay $1 if something happens and nothing if it doesn't. So a
+  price is a probability: a contract at 63¢ means the crowd thinks it's about 63% likely. When news breaks, traders buy
+  or sell and the price moves, which is why the odds often react before the headlines. Good places to start:
+  ${ext("https://en.wikipedia.org/wiki/Prediction_market", "Wikipedia's overview")},
+  ${ext("https://learn.polymarket.com", "Polymarket's guide")} and ${ext("https://help.kalshi.com", "Kalshi's help center")}.</p>
+  <h3>The markets</h3>
+  <ul>
+    <li>${ext("https://polymarket.com", "Polymarket")}: global and crypto-based, with the widest range of topics.</li>
+    <li>${ext("https://kalshi.com", "Kalshi")}: regulated in the US by the CFTC.</li>
+    <li>${ext("https://www.predictit.org", "PredictIt")}: a smaller US market focused on politics.</li>
+    <li>${ext("https://manifold.markets", "Manifold")}: play money, open to anyone.</li>
+    <li>${ext("https://www.metaculus.com", "Metaculus")}: a forecasting community with no betting.</li>
+  </ul>
+  <p>Who can trade where depends on your country and US state, so check before you sign up.</p>
+  <h3>Data and tools</h3>
+  <ul>
+    <li>${ext("https://polymarket.com/leaderboard", "Polymarket leaderboard")} and ${ext("https://polymarket.com/activity", "live activity")}</li>
+    <li>${ext("https://polymarketanalytics.com", "Polymarket Analytics")}: trader and market stats</li>
+    <li>${ext("https://www.oddpool.com", "Oddpool")}: odds compared across platforms</li>
+    <li>${ext("https://github.com/aarora4/Awesome-Prediction-Market-Tools", "Awesome Prediction Market Tools")}: a long community list</li>
+    <li>API docs for ${ext("https://docs.polymarket.com", "Polymarket")} and ${ext("https://docs.kalshi.com", "Kalshi")}, for developers</li>
+  </ul>
+  <h3>Reading</h3>
+  <p>${ext("https://news.polymarket.com", "The Oracle")}, Polymarket's own newsletter on the markets behind the news.
+  Or follow this site with its <a href="feed.xml">RSS feed</a>.</p>
+  <p class="muted">These are independent sites we link to, not endorsements. Nothing here is financial advice.</p></div>`;
+
+const PAGES = {crowd: ["Bets & Traders", crowdPage], resolved: ["Resolved", resolvedPage], upcoming: ["Coming Up", upcomingPage],
+               resources: ["Resources", resourcesPage], about: ["About", aboutPage]};
+
 function route() {
-  const sid = location.hash.replace(/^#\/?/, "");
-  const page = D.pages[sid] ? sid : "", about = sid === "about";
-  document.getElementById("nav").innerHTML = [["", "Front Page"], ...D.sections.map(s => [s.id, s.name])]
-    .map(([id, name]) => `<a href="#/${id}" class="${id === page && !about ? "on" : ""}">${esc(name)}</a>`).join("");
-  document.getElementById("main").innerHTML = about ? aboutPage() : page ? sectionPage(page) : frontPage(D.front);
-  document.title = about ? "About · Priced In News" : page ? `${NAMES[page]} · Priced In News` : "Priced In News";
+  const [sid, arg] = location.hash.replace(/^#\/?/, "").split("/");
+  const story = sid === "story" ? decodeURIComponent(arg || "") : null, extra = PAGES[sid], section = D.pages[sid] ? sid : "";
+  const on = story ? D.details[story]?.section : extra ? sid : section;
+  const link = ([id, name]) => `<a href="#/${id}" class="${id === on ? "on" : ""}">${esc(name)}</a>`;
+  document.getElementById("nav").innerHTML = [["", "Front Page"], ...D.sections.map(s => [s.id, s.name])].map(link).join("") +
+    '<span class="sep"></span>' + Object.entries(PAGES).map(([id, [name]]) => link([id, name])).join("");
+  document.getElementById("main").innerHTML = story !== null ? storyPage(story) : extra ? extra[1]() : section ? sectionPage(section) : frontPage(D.front);
+  const t = story !== null ? D.details[story]?.title : extra ? extra[0] : section && NAMES[section];
+  document.title = t ? `${t} · Priced In News` : "Priced In News";
   scrollTo(0, 0);
 }
 

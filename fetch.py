@@ -1,9 +1,12 @@
 """Pull Polymarket + Kalshi, sort events into news sections, build a front page, attach matching headlines, write data.json."""
-import gzip, json, math, re, sys, time, urllib.error, urllib.parse, urllib.request
+import email.utils, gzip, json, math, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
 from datetime import datetime, timedelta, timezone
 
 NOW = datetime.now(timezone.utc)
+DAY, WEEK = timedelta(days=1), timedelta(days=7)
+SITE = "https://earn2201.github.io/priced-in-news/"  # used for links in the RSS feed
 TOP = 10  # per list, per section
 MIN_MOVER_VOL = 25_000  # 24h $ volume a market needs before its move counts
 MIN_MOVE = 0.03  # ignore moves under 3 points
@@ -33,6 +36,7 @@ FOREIGN = re.compile(r"prime minister|chancellor|parliament|knesset|\b(israel|is
                      r"germany|german|spain|spanish|canada|canadian|japan|korea|india|brazil|mexico|ukraine|russia|china|"
                      r"iran|serbia|hungary|poland|italy|australia|argentina|colombia|chile|peru|taiwan)\b", re.I)
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
+GAMMA, DATA, CLOB = "https://gamma-api.polymarket.com", "https://data-api.polymarket.com/v2", "https://clob.polymarket.com"
 FEEDS = [
     "https://feeds.bbci.co.uk/news/world/rss.xml", "https://feeds.bbci.co.uk/news/business/rss.xml",
     "https://feeds.bbci.co.uk/news/technology/rss.xml", "https://feeds.npr.org/1001/rss.xml",
@@ -73,10 +77,11 @@ def section_of(tags=frozenset(), category=None):
     return next((sid for sid, pm_tags, k_cats in RULES if tags & pm_tags or category in k_cats), None)
 
 
-def event(platform, key, section, title, url, created, markets):
+def event(platform, key, section, title, url, created, markets, **extra):
     markets.sort(key=lambda m: m["vol"], reverse=True)
     return {"platform": platform, "key": key, "section": section, "title": title, "url": url, "created": created,
-            "vol": round(sum(m["vol"] for m in markets)), "markets": markets, "news": [], "story": key, "related": []}
+            "vol": round(sum(m["vol"] for m in markets)), "markets": markets, "news": [], "story": key, "related": [],
+            **extra}
 
 
 def polymarket():
@@ -92,12 +97,14 @@ def polymarket():
             markets = [{"label": m.get("groupItemTitle") or m["question"],
                         "price": float(json.loads(m["outcomePrices"])[0]),
                         "change": m.get("oneDayPriceChange") or 0,
-                        "vol": m.get("volume24hr") or 0}
+                        "vol": m.get("volume24hr") or 0,
+                        "token": json.loads(m.get("clobTokenIds") or "[null]")[0], "cond": m.get("conditionId")}
                        for m in e.get("markets", [])
                        if m.get("active") and not m.get("closed") and m.get("outcomePrices")]
             if markets:
                 events.append(event("Polymarket", "pm:" + e["id"], section, e["title"],
-                                    f"https://polymarket.com/event/{e['slug']}", e.get("createdAt"), markets))
+                                    f"https://polymarket.com/event/{e['slug']}", e.get("createdAt"), markets,
+                                    slug=e["slug"], comments=e.get("commentCount") or 0, end=e.get("endDate")))
     return events
 
 
@@ -109,7 +116,7 @@ def kalshi():
         # sports series marked "annual" are season-long (Super Bowl, Heisman); the rest are single games
         if sid and s.get("frequency") not in KALSHI_EXCLUDE_FREQ and (sid != "sports" or s.get("frequency") == "annual"):
             section[s["ticker"]] = sid
-    by_event, created, cursor = {}, {}, ""
+    by_event, created, closes, cursor = {}, {}, {}, ""
     while True:
         page = json.loads(get(f"{KALSHI}/markets?status=open&mve_filter=exclude&limit=1000&cursor={urllib.parse.quote(cursor)}"))
         for m in page["markets"]:
@@ -122,6 +129,7 @@ def kalshi():
                 {"label": m.get("yes_sub_title") or m["title"], "price": price,
                  "change": round(price - prev, 4) if prev else 0, "vol": vol, "title": m["title"]})
             created[m["event_ticker"]] = min(created.get(m["event_ticker"], m["created_time"]), m["created_time"])
+            closes[m["event_ticker"]] = min(closes.get(m["event_ticker"], m["close_time"]), m["close_time"])
         cursor = page.get("cursor")
         if not cursor:
             break
@@ -131,7 +139,7 @@ def kalshi():
         if sid == "politics" and FOREIGN.search(ms[0]["title"]):
             sid = "world"
         out.append(event("Kalshi", "k:" + t, sid, ms[0]["title"], f"https://kalshi.com/markets/{t.split('-')[0].lower()}",
-                         created[t], ms))
+                         created[t], ms, end=closes[t]))
     return out
 
 
@@ -239,7 +247,7 @@ def news(title, pool):
     hits = [(sum(idf[w] for w in keys & h["words"]), h) for h in pool if len(keys & h["words"]) >= 2]
     hits = [(score, h) for score, h in hits if score >= 0.65 * total]
     hits.sort(key=lambda s: s[0], reverse=True)
-    return [{k: h[k] for k in ("title", "url", "domain")} for _, h in hits[:4]]
+    return [{k: h[k] for k in ("title", "url", "domain")} for _, h in hits[:6]]
 
 
 def top3(e):
@@ -251,14 +259,153 @@ def slim(e, idx):
     # movers are copies holding one market, so title/news come from the original event
     o = idx[e["key"]]
     return {"key": o["key"], "section": o["section"], "platform": o["platform"], "title": o["title"], "url": o["url"],
-            "created": o["created"], "vol": o["vol"], "news": o["news"],
+            "created": o["created"], "end": o.get("end"), "vol": o["vol"], "news": o["news"],
             "markets": [{k: m[k] for k in ("label", "price", "change", "vol")} for m in top3(e)],
             "related": [{"platform": r["platform"], "title": r["title"], "url": r["url"], "label": top3(r)[0]["label"],
-                         "price": top3(r)[0]["price"]} for r in o["related"][:3]]}
+                         "price": top3(r)[0]["price"]} for r in o["related"]]}
+
+
+def kalshi_title(e):
+    # Kalshi's market listing has no event title; fetch it only for events we show
+    if e["key"].startswith("k:") and not e.get("titled"):
+        e["title"], e["titled"] = json.loads(get(f"{KALSHI}/events/{e['key'][2:]}"))["event"]["title"], True
+
+
+def who(name, pseudonym, wallet):
+    # users without a username show up as their wallet address ("0xADDRESS-123"); use the pseudonym or a short address
+    return name if name and not re.fullmatch(r"(0x)?[0-9a-fA-F]{30,}(-\d+)?", name) else pseudonym or wallet[:6] + "…" + wallet[-4:]
+
+
+def details(e, idx):
+    """The story page: every outcome, all headlines and merged markets, plus a week's chart and the biggest positions."""
+    d = {**slim(e, idx), "markets": [{k: m[k] for k in ("label", "price", "change", "vol")}
+                                     for m in sorted(e["markets"][:10], key=lambda m: m["price"], reverse=True)[:8]],
+         "comments": e.get("comments"), "chart": [], "holders": []}
+    m = top3(e)[0]
+    if m.get("token"):  # Polymarket only; Kalshi has no public holder data
+        try:
+            hist = json.loads(get(f"{CLOB}/prices-history?market={m['token']}&interval=1w&fidelity=180"))["history"]
+            d["chart"], d["chart_label"] = [round(p["p"], 3) for p in hist], m["label"]
+            tokens = json.loads(get(f"{DATA}/holders?condition={m['cond']}&limit=5"))["data"]
+            d["holders"] = sorted(({"who": who(h["name"], h["pseudonym"], h["proxy_wallet"]), "wallet": h["proxy_wallet"],
+                                    "side": "No" if h["outcome_index"] else "Yes",
+                                    "value": round(h["amount"] * (1 - m["price"] if h["outcome_index"] else m["price"]))}
+                                   for t in tokens for h in t["holders"]), key=lambda h: h["value"], reverse=True)[:6]
+        except (OSError, ValueError, KeyError) as err:  # extras; never sink the run
+            print("details", e["key"], err, file=sys.stderr)
+    return d
+
+
+def discussed(events):
+    """Polymarket events with the most comments in the last 24 hours, among the 40 most-commented overall."""
+    out = []
+    for e in sorted((e for e in events if e.get("comments")), key=lambda e: e["comments"], reverse=True)[:40]:
+        cs = json.loads(get(f"{GAMMA}/comments?parent_entity_type=Event&parent_entity_id={e['key'][3:]}"
+                            f"&limit=100&order=createdAt&ascending=false"))
+        e["today"] = sum(ts(c["createdAt"]) > NOW - DAY for c in cs)  # ponytail: caps at 100, shown as "100+"
+        out.append(e)
+    return sorted(out, key=lambda e: (e["today"], e["comments"]), reverse=True)[:10]
+
+
+def bets(by_slug):
+    """The biggest Polymarket trades of the last 24 hours on events in our sections."""
+    trades, cursor = [], ""
+    for _ in range(5):  # 500 trades of $10k+ cover roughly 16 hours
+        page = json.loads(get(f"{DATA}/trades?limit=500&filterType=CASH&filterAmount=10000" +
+                              (f"&cursor={cursor}" if cursor else "")))
+        trades += page["data"]
+        cursor = page["pagination"].get("next_cursor")
+        if not cursor or trades[-1]["timestamp"] < (NOW - DAY).timestamp():
+            break
+    out = [{"key": e["key"], "market": t["title"], "side": t["side"], "outcome": t["outcome"], "price": t["price"],
+            "cash": round(t["size"] * t["price"]), "who": who(t["name"], t["pseudonym"], t["proxy_wallet"]),
+            "wallet": t["proxy_wallet"], "time": datetime.fromtimestamp(t["timestamp"], timezone.utc).isoformat()}
+           for t in trades if (e := by_slug.get(t["event_slug"])) and t["timestamp"] >= (NOW - DAY).timestamp()
+           and .05 <= t["price"] <= .95]  # 98¢ trades on near-certain outcomes are parking cash, not a view
+    return sorted(out, key=lambda b: b["cash"], reverse=True)[:15]
+
+
+def traders():
+    """Polymarket's profit leaderboard for the day, week and month."""
+    return {period: [{"who": who(r["user_name"], "", r["user_id"]), "wallet": r["user_id"], "pnl": round(r["pnl"]),
+                      "vol": round(r["volume"])}
+                     for r in json.loads(get(f"{DATA}/leaderboard?timePeriod={period}&orderBy=PNL&limit=10"))["data"]]
+            for period in ("day", "week", "month")}
+
+
+def resolved():
+    """The biggest Polymarket events settled in the last week, with the odds 7 days before they closed."""
+    out = []
+    for offset in range(0, 500, 100):
+        page = json.loads(get(f"{GAMMA}/events?closed=true&order=volume&ascending=false&limit=100&offset={offset}"
+                              f"&end_date_min={(NOW - 2 * WEEK).strftime('%Y-%m-%dT%H:%M:%SZ')}"))
+        for e in page:
+            tags = {t["slug"] for t in e.get("tags") or []}
+            section = section_of(tags)
+            try:
+                closed = ts(e["closedTime"].replace(" ", "T"))
+            except (KeyError, AttributeError, ValueError):
+                continue
+            if PM_EXCLUDE_TAGS & tags or not section or (section == "sports" and "games" in tags) or closed < NOW - WEEK:
+                continue
+            ms = [m for m in e.get("markets", []) if m.get("outcomePrices") and m.get("clobTokenIds")
+                  and json.loads(m["outcomePrices"])[0] in ("0", "1")]  # skips 50-50 and unsettled markets
+            if not ms:
+                continue
+            # the outcome that won, or for "by...?" events where nothing happened, the most-traded market
+            m = next((m for m in ms if json.loads(m["outcomePrices"])[0] == "1"),
+                     max(ms, key=lambda m: m.get("volumeNum") or 0))
+            start = int((closed - WEEK).timestamp())
+
+            def before(m):  # first price on record 7 days before the close
+                hist = json.loads(get(f"{CLOB}/prices-history?market={json.loads(m['clobTokenIds'])[0]}"
+                                      f"&startTs={start}&endTs={start + 86400}&fidelity=60"))["history"]
+                return hist[0]["p"] if hist else None
+
+            p = before(m)
+            if p is None:
+                continue
+            yes = json.loads(m["outcomePrices"])[0] == "1"
+            race = yes and len(ms) > 1 and e.get("negRisk")  # one winner among many, not a ladder of "by" dates
+            if race:  # did the winner lead the 5 most-traded outcomes a week out?
+                rivals = [before(r) for r in sorted(ms, key=lambda r: r.get("volumeNum") or 0, reverse=True)[:5] if r is not m]
+                called = p >= max((r for r in rivals if r is not None), default=0)
+            else:  # yes/no: was it on the right side of 50%?
+                called = (p >= .5) == yes
+            out.append({"title": e["title"], "url": f"https://polymarket.com/event/{e['slug']}", "section": section,
+                        "label": m.get("groupItemTitle") or m["question"], "yes": yes, "before": round(p, 3),
+                        "called": called, "race": bool(race), "closed": closed.isoformat(),
+                        "vol": round(e.get("volume") or 0)})
+            if len(out) == 15:
+                return out
+    return out
+
+
+def upcoming(events):
+    """The most-traded events set to close in the next two weeks, soonest first."""
+    soon = [e for e in events if e.get("end") and NOW < ts(e["end"]) <= NOW + 2 * WEEK and e["vol"] >= MIN_NEW_VOL
+            and "this week" not in e["title"].lower()]  # Kalshi's weekly series aren't marked weekly
+    return sorted(sorted(soon, key=lambda e: e["vol"], reverse=True)[:30], key=lambda e: e["end"])
+
+
+def feed(page):
+    """RSS for the front page's lead, top stories and biggest movers."""
+    items = []
+    for e in page["lead"] + page["secondary"] + page["ticker"]:
+        m = top3(e)[0]
+        move = f", {m['change'] * 100:+.1f} points in 24 hours" if m["change"] else ""
+        items.append(f"<item><title>{escape(e['title'])}</title><link>{SITE}#/story/{urllib.parse.quote(e['key'])}</link>"
+                     f"<guid isPermaLink=\"false\">{escape(e['key'])}-{NOW:%Y%m%d}</guid>"
+                     f"<description>{escape(m['label'])} at {round(m['price'] * 100)}%{move}.</description></item>")
+    return (f'<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Priced In News</title>'
+            f"<link>{SITE}</link><description>The news, ranked by what prediction-market money says is happening."
+            f"</description><lastBuildDate>{email.utils.format_datetime(NOW)}</lastBuildDate>{''.join(items)}"
+            f"</channel></rss>")
 
 
 def main():
-    events = polymarket() + kalshi()
+    pm, ks = polymarket(), kalshi()
+    events = pm + ks
     idx = {e["key"]: e for e in events}
     # rank twice: a wide first pass picks candidates, then twins merge and the lists are cut to TOP
     wide = {sid: rank([e for e in events if e["section"] == sid], 2 * TOP) for sid, *_ in SECTIONS}
@@ -267,8 +414,7 @@ def main():
     for sid, lists in wide.items():
         shown = [idx[k] for k in {e["key"] for lst in lists.values() for e in lst}]
         for e in shown:
-            if e["key"].startswith("k:"):  # Kalshi market listing has no event title; fetch it only for candidates
-                e["title"] = json.loads(get(f"{KALSHI}/events/{e['key'][2:]}"))["event"]["title"]
+            kalshi_title(e)
         merge(shown)
         sections[sid] = rank(shown)
         for e in shown:
@@ -277,13 +423,24 @@ def main():
                 print(f"{sid:8} merged  {e['title'][:50]}  <=  " + " | ".join(r["title"][:40] for r in e["related"]),
                       file=sys.stderr)
     page = front(sections, idx)
+    talk, big, soon = discussed(pm), bets({e["slug"]: e for e in pm}), upcoming(events)
+    keys = ({e["key"] for lists in sections.values() for lst in lists.values() for e in lst}
+            | {e["key"] for e in talk + soon} | {b["key"] for b in big})
+    for k in keys:
+        kalshi_title(idx[k])
+        idx[k]["news"] = news(idx[k]["title"], pool)
     out = {"updated": NOW.isoformat(timespec="seconds"),
            "sections": [{"id": sid, "name": name} for sid, name, *_ in SECTIONS],
            "front": {k: ({sid: [slim(e, idx) for e in v] for sid, v in lst.items()} if k == "rails"
                          else [slim(e, idx) for e in lst]) for k, lst in page.items()},
-           "pages": {sid: {k: [slim(e, idx) for e in lst] for k, lst in lists.items()} for sid, lists in sections.items()}}
+           "pages": {sid: {k: [slim(e, idx) for e in lst] for k, lst in lists.items()} for sid, lists in sections.items()},
+           "details": {k: details(idx[k], idx) for k in keys},
+           "discussed": [{**slim(e, idx), "today": e["today"], "comments": e["comments"]} for e in talk],
+           "bets": big, "traders": traders(), "resolved": resolved(), "upcoming": [slim(e, idx) for e in soon]}
     with open("data.json", "w") as f:
         json.dump(out, f)
+    with open("feed.xml", "w") as f:
+        f.write(feed(page))
 
 
 if __name__ == "__main__":

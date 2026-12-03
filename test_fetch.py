@@ -1,5 +1,5 @@
 from datetime import timedelta
-from fetch import NOW, event, front, keywords, merge, news, rank, section_of
+from fetch import NOW, event, front, keywords, merge, news, rank, section_of, who
 
 
 def mk(label, price, change, vol):
@@ -56,4 +56,9 @@ assert ks["story"] == "p1" and pm["related"] == [ks] and pm["vol"] == 590_000
 assert gop["story"] == "r1" and dem["related"] == []
 assert math2["story"] == "m1"
 assert [e["key"] for e in rank([pm, ks])["stories"]] == ["p1"]
+# trader names: Polymarket's placeholder "0xADDRESS-123" falls back to the pseudonym, then a short address
+assert who("Po1yamory", "Frozen-Bird", "0xabc") == "Po1yamory"
+assert who("0x1a5c09d9a082aaf2a543b1fc7bce36c41dd8a375-1774", "Frozen-Bird", "0x1a5c09d9a082") == "Frozen-Bird"
+assert who("0x1a5c09d9a082aaf2a543b1fc7bce36c41dd8a375-1774116788380", "", "0x1a5c09d9a082aaf2") == "0x1a5c…aaf2"
+assert who("D7422D98eA0d5b6Dd942a8eEd1d2a61945bFd0", "Serene-Decision", "0xd742") == "Serene-Decision"
 print("ok")

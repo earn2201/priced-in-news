@@ -96,6 +96,7 @@
     <p class="muted"><span id="date"></span><a class="what" href="#/about">What is this?</a></p>
   </header>
   <nav id="nav"></nav>
+  <div id="stale"></div>
   <main id="main"><p class="muted">Loading…</p></main>
   <footer class="muted">Odds and volume from <a href="https://polymarket.com">Polymarket</a> and <a href="https://kalshi.com">Kalshi</a>.
     Headlines from public news RSS feeds. <span id="updated"></span> Updated hourly. Not financial advice.
@@ -301,9 +302,11 @@ document.getElementById("date").textContent = new Date().toLocaleDateString("en-
 fetch("data.json").then(r => r.json()).then(d => {
   D = d; NAMES = Object.fromEntries(d.sections.map(s => [s.id, s.name]));
   document.getElementById("updated").textContent = "Last update " + ago(d.updated) + ".";
+  if (Date.now() - new Date(d.updated) > 3 * 36e5) document.getElementById("stale").innerHTML =
+    `<div class="intro"><p><b>Out of date.</b> These odds were last updated ${ago(d.updated)}, and updates normally run hourly. Prices may have moved since; check the markets for live odds.</p></div>`;
   addEventListener("hashchange", route);
   route();
-});
+}).catch(() => document.getElementById("main").innerHTML = '<p class="muted">Couldn\'t load the latest data. Try refreshing in a minute.</p>');
 </script>
 </body>
 </html>

@@ -9,11 +9,17 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: {name: github-pages, url: "${{ steps.deploy.outputs.page_url }}"}
+    environment: {name: github-pages, url: "${{ steps.deploy.outputs.page_url || steps.retry.outputs.page_url }}"}
     steps:
       - uses: actions/checkout@v5
       - run: python3 test_fetch.py && python3 fetch.py
       - uses: actions/upload-pages-artifact@v4
         with: {path: .}
       - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true  # GitHub sometimes can't find the artifact it just uploaded; a minute later it can
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+      - id: retry
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4

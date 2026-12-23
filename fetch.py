@@ -36,7 +36,7 @@ FOREIGN = re.compile(r"prime minister|chancellor|parliament|knesset|\b(israel|is
                      r"germany|german|spain|spanish|canada|canadian|japan|korea|india|brazil|mexico|ukraine|russia|china|"
                      r"iran|serbia|hungary|poland|italy|australia|argentina|colombia|chile|peru|taiwan)\b", re.I)
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
-GAMMA, DATA, CLOB = "https://gamma-api.polymarket.com", "https://data-api.polymarket.com/v2", "https://clob.polymarket.com"
+GAMMA, DATA = "https://gamma-api.polymarket.com", "https://data-api.polymarket.com/v2"
 FEEDS = [
     "https://feeds.bbci.co.uk/news/world/rss.xml", "https://feeds.bbci.co.uk/news/business/rss.xml",
     "https://feeds.bbci.co.uk/news/technology/rss.xml", "https://feeds.npr.org/1001/rss.xml",
@@ -284,8 +284,8 @@ def details(e, idx):
     m = top3(e)[0]
     if m.get("token"):  # Polymarket only; Kalshi has no public holder data
         try:
-            hist = json.loads(get(f"{CLOB}/prices-history?market={m['token']}&interval=1w&fidelity=180"))["history"]
-            d["chart"], d["chart_label"] = [round(p["p"], 3) for p in hist], m["label"]
+            hist = json.loads(get(f"{DATA}/prices-history?token_id={m['token']}&interval=1w&bucketSeconds=10800"))["data"]
+            d["chart"], d["chart_label"] = [round(p["price"], 3) for p in hist], m["label"]
             tokens = json.loads(get(f"{DATA}/holders?condition={m['cond']}&limit=5"))["data"]
             d["holders"] = sorted(({"who": who(h["name"], h["pseudonym"], h["proxy_wallet"]), "wallet": h["proxy_wallet"],
                                     "side": "No" if h["outcome_index"] else "Yes",
@@ -357,10 +357,9 @@ def resolved():
                      max(ms, key=lambda m: m.get("volumeNum") or 0))
             start = int((closed - WEEK).timestamp())
 
-            def before(m):  # first price on record 7 days before the close
-                hist = json.loads(get(f"{CLOB}/prices-history?market={json.loads(m['clobTokenIds'])[0]}"
-                                      f"&startTs={start}&endTs={start + 86400}&fidelity=60"))["history"]
-                return hist[0]["p"] if hist else None
+            def before(m):  # last price on record 7 days before the close
+                hist = json.loads(get(f"{DATA}/prices-history?token_id={json.loads(m['clobTokenIds'])[0]}&asOf={start}"))["data"]
+                return hist[0]["price"] if hist else None
 
             p = before(m)
             if p is None:
@@ -403,6 +402,15 @@ def feed(page):
             f"</channel></rss>")
 
 
+def optional(f, *args):
+    """An extra page's data, or nothing if its API breaks; one dead endpoint shouldn't freeze the whole site."""
+    try:
+        return f(*args)
+    except (OSError, ValueError, KeyError) as err:
+        print(f.__name__, "failed:", err, file=sys.stderr)
+        return []
+
+
 def main():
     pm, ks = polymarket(), kalshi()
     events = pm + ks
@@ -423,7 +431,7 @@ def main():
                 print(f"{sid:8} merged  {e['title'][:50]}  <=  " + " | ".join(r["title"][:40] for r in e["related"]),
                       file=sys.stderr)
     page = front(sections, idx)
-    talk, big, soon = discussed(pm), bets({e["slug"]: e for e in pm}), upcoming(events)
+    talk, big, soon = optional(discussed, pm), optional(bets, {e["slug"]: e for e in pm}), upcoming(events)
     keys = ({e["key"] for lists in sections.values() for lst in lists.values() for e in lst}
             | {e["key"] for e in talk + soon} | {b["key"] for b in big})
     for k in keys:
@@ -436,7 +444,7 @@ def main():
            "pages": {sid: {k: [slim(e, idx) for e in lst] for k, lst in lists.items()} for sid, lists in sections.items()},
            "details": {k: details(idx[k], idx) for k in keys},
            "discussed": [{**slim(e, idx), "today": e["today"], "comments": e["comments"]} for e in talk],
-           "bets": big, "traders": traders(), "resolved": resolved(), "upcoming": [slim(e, idx) for e in soon]}
+           "bets": big, "traders": optional(traders) or {"day": [], "week": [], "month": []}, "resolved": optional(resolved), "upcoming": [slim(e, idx) for e in soon]}
     with open("data.json", "w") as f:
         json.dump(out, f)
     with open("feed.xml", "w") as f:
